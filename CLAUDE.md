@@ -14,8 +14,9 @@ install: `INSTALL.md`.
 - Tags: `device` (fixed per firmware) and `room` (`METRICS_ROOM` per
   install). Points without `room` are the desk display's from before
   2026-11-27, counted as `office` (`ROOM_OF`).
-- Check queries from the dev machine against the live InfluxDB with the
-  token in `../esp32-desk-display/main/metrics_secrets.h` (the `.env` in
-  the desk repo's old `server/` folder was a rejected leftover).
+- Check queries against the live InfluxDB with `INFLUX_TOKEN` from this
+  repo's `.env` (gitignored; same token as the firmware's
+  `metrics_secrets.h`, checked 2026-11-27).
 - Bucket/org stay `desk`, volume names stay `server_*`: renaming either
-  loses the data.
+  loses the data. `docker compose up` warns the volumes were "created for
+  project server": harmless, don't "fix" it, and never `down -v`.
