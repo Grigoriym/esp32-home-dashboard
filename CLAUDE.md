@@ -20,3 +20,16 @@ install: `INSTALL.md`.
 - Bucket/org stay `desk`, volume names stay `server_*`: renaming either
   loses the data. `docker compose up` warns the volumes were "created for
   project server": harmless, don't "fix" it, and never `down -v`.
+- A query filtered to one device must regroup (`group(columns:
+  ["_measurement", "_field"])` + sort, as `flux(device=)` does): the
+  desk display's points from before the `room` tag and after are separate
+  series, so it draws two lines / two tile values otherwise.
+- Grafana doesn't fill dashboard variables (`${room:json}`) into
+  annotation queries: the Flux fails and the markers just vanish, no
+  error shown. Panel queries are fine.
+- Checking queries against InfluxDB doesn't prove the page works (that
+  missed the vanished markers). Look at the rendered page: headless
+  Chromium `--screenshot` of `http://localhost:34897/d/desk/home?kiosk`
+  (no login needed); which Chromium binary on this machine:
+  `docs/machine.local.md`. `POST /api/ds/query` also works anonymously,
+  to see what Grafana itself returns for a query.
