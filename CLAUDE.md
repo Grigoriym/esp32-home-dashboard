@@ -7,8 +7,8 @@ What it is and the data layout: `README.md`; setting up / moving an
 install: `INSTALL.md`.
 
 - Runs on the always-on home box, Grafana `http://192.168.0.139:34897/`,
-  InfluxDB `:34898`. No SSH to it from the dev machine: changes reach it
-  by the user running `git pull` there.
+  InfluxDB `:34898`. This machine IS the home box: the stack runs from
+  this repo folder (`docker compose up -d` here), no SSH needed.
 - The dashboard is generated: edit `grafana/make_dashboard.py`, run it,
   commit both it and `grafana/dashboards/home.json`.
 - Tags: `device` (fixed per firmware) and `room` (`METRICS_ROOM` per
