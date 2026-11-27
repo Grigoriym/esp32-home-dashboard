@@ -150,9 +150,11 @@ def last_seen(device):
 
 
 def restarts(room):
-    """Boot moments of the devices in a room (shown if it's picked in the Room
-    menu): where a device's uptime drops, minus the new uptime. The room is
-    the one the device reported right after the boot."""
+    """Boot moments of the devices in a room: where a device's uptime drops,
+    minus the new uptime. The room is the one the device reported right after
+    the boot. No Room menu filter here: Grafana doesn't fill variables into
+    annotation queries (the markers vanish); each room's markers have their
+    own switch at the top instead."""
     return (
         'from(bucket: "desk")\n'
         "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
@@ -162,7 +164,7 @@ def restarts(room):
         '  |> sort(columns: ["_time"])\n'
         '  |> duplicate(column: "_value", as: "up")\n'
         "  |> difference()\n"
-        f'  |> filter(fn: (r) => r._value < 0.0 and r.room == "{room}" and contains(value: r.room, set: ${{room:json}}))\n'
+        f'  |> filter(fn: (r) => r._value < 0.0 and r.room == "{room}")\n'
         "  |> map(fn: (r) => ({_time: time(v: int(v: r._time) - int(v: r.up) * 1000000000), text: "
         + "".join(f'if r.device == "{d}" then "{n} restarted" else ' for d, n in DEVICES.items())
         + '"Restarted"}))'
