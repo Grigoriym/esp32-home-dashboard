@@ -21,20 +21,15 @@ ROOM_OF = 'if exists r.room then r.room else "office"'
 OUTSIDE_DEVICE = "desk"
 
 
-def flux(meas, field, agg="mean", empty=False, device=None, room=None):
+def flux(meas, field, agg="mean", empty=False, device=None):
     """empty=True: windows with no data come back as nulls, so a graph can
     break its line while the device was off (see spanNulls in graph()).
-    device: only that board's readings. room: a room's readings, whichever
-    board sent them, merged into one series."""
+    device: only that board's readings."""
     q = ('from(bucket: "desk")\n'
          "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
          f'  |> filter(fn: (r) => r._measurement == "{meas}" and r._field == "{field}")\n')
     if device:
         q += f'  |> filter(fn: (r) => r.device == "{device}")\n'
-    if room:
-        q += (f'  |> filter(fn: (r) => ({ROOM_OF}) == "{room}")\n'
-              '  |> group(columns: ["_measurement", "_field"])\n'
-              '  |> sort(columns: ["_time"])\n')
     return q + f"  |> aggregateWindow(every: v.windowPeriod, fn: {agg}, createEmpty: {str(empty).lower()})"
 
 
@@ -42,23 +37,53 @@ def outside(meas, field, **kw):
     return flux(meas, field, device=OUTSIDE_DEVICE, **kw)
 
 
-def here(meas, field, **kw):
-    """In the room of the repeated row (the $room variable)."""
-    return flux(meas, field, room="${room}", **kw)
+def rooms(meas, field, agg="mean", empty=False):
+    """One series per room picked in the Room menu (the $room variable),
+    whichever board sent it, labelled room=<its name on the dashboard>."""
+    names = "".join(f'if r.room == "{k}" then "{n}" else ' for k, n in ROOMS.items())
+    return ('from(bucket: "desk")\n'
+            "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
+            f'  |> filter(fn: (r) => r._measurement == "{meas}" and r._field == "{field}")\n'
+            f"  |> map(fn: (r) => ({{r with room: {ROOM_OF}}}))\n"
+            "  |> filter(fn: (r) => contains(value: r.room, set: ${room:json}))\n"
+            f"  |> map(fn: (r) => ({{r with room: {names}r.room}}))\n"
+            '  |> group(columns: ["_measurement", "_field", "room"])\n'
+            '  |> sort(columns: ["_time"])\n'
+            f"  |> aggregateWindow(every: v.windowPeriod, fn: {agg}, createEmpty: {str(empty).lower()})")
 
 
-def words(ranges, top):
-    """Flux that sets `level` from the last value of `data`: the word of the
-    first (upper bound, word) the value is below, else top. Same bounds as the
+ROOM_NAME = "${__field.labels.room}"
+
+
+def level_of(w, v):
+    """Flux expression: the word for value v, the word of the first (upper
+    bound, word) in w it is below, else w's top word. Same bounds as the
     colour thresholds, so word and colour always agree."""
-    chain = "".join(f'if x[0] < {float(v)} then "{w}" else ' for v, w in ranges)
+    ranges, top = w
+    return "".join(f'if {v} < {float(b)} then "{word}" else ' for b, word in ranges) + f'"{top}"'
+
+
+def words(w):
+    """Flux that sets `level` from the last value of `data`."""
     return ('x = data |> last() |> findColumn(fn: (key) => true, column: "_value")\n'
-            f'level = if length(arr: x) == 0 then "" else {chain}"{top}"')
+            f'level = if length(arr: x) == 0 then "" else {level_of(w, "x[0]")}')
+
+
+def room_tile(meas, field, w):
+    """A tile query with one series per room, each labelled
+    level="<room>: <word for its last value>"."""
+    return (f"data = {rooms(meas, field)}\n"
+            "lv = data |> last()\n"
+            f'  |> map(fn: (r) => ({{room: r.room, level: r.room + ": " + ({level_of(w, "r._value")})}}))\n'
+            'join(tables: {d: data, l: lv}, on: ["room"])\n'
+            '  |> group(columns: ["_measurement", "_field", "level"])')
 
 
 def labelled(query, level, prelude=""):
     """A tile query whose series carries a `level` label (the word shown above
     the number, via displayName ${__field.labels.level})."""
+    if isinstance(level, tuple):
+        level = words(level)
     return (f"{prelude}data = {query}\n{level}\n"
             'data |> set(key: "level", value: level)\n'
             '  |> group(columns: ["_start", "_stop", "_measurement", "_field", "level"])')
@@ -265,15 +290,15 @@ T_WIFI = steps("red", (-80, "orange"), (-67, "green"))
 T_POLLEN = steps("transparent", (11, "yellow"), (51, "red"))
 T_STATUS = steps("green", (ONLINE_S, "red"))
 
-W_INDOOR = words([(18, "Cold"), (20, "Cool"), (25, "Comfortable"), (28, "Warm")], "Hot")
-W_HUMIDITY = words([(30, "Dry"), (40, "A bit dry"), (60, "Comfortable"), (70, "Humid")], "Too humid")
-W_PRESSURE = words([(996, "Low"), (1021, "Normal")], "High")
-W_PRESSURE_3H = words([(-6, "Falling fast"), (-3, "Falling"), (-1, "Falling a bit"), (1, "Steady"),
+W_INDOOR = ([(18, "Cold"), (20, "Cool"), (25, "Comfortable"), (28, "Warm")], "Hot")
+W_HUMIDITY = ([(30, "Dry"), (40, "A bit dry"), (60, "Comfortable"), (70, "Humid")], "Too humid")
+W_PRESSURE = ([(996, "Low"), (1021, "Normal")], "High")
+W_PRESSURE_3H = ([(-6, "Falling fast"), (-3, "Falling"), (-1, "Falling a bit"), (1, "Steady"),
                        (3, "Rising a bit")], "Rising")
-W_CO2 = words([(800, "Fresh"), (1000, "Fine"), (1400, "Stuffy")], "Open a window")
-W_AQI = words([(20, "Good"), (40, "Fair"), (60, "Moderate"), (80, "Poor"), (100, "Very poor")],
+W_CO2 = ([(800, "Fresh"), (1000, "Fine"), (1400, "Stuffy")], "Open a window")
+W_AQI = ([(20, "Good"), (40, "Fair"), (60, "Moderate"), (80, "Poor"), (100, "Very poor")],
               "Extremely poor")
-W_WIFI = words([(-80, "Poor"), (-67, "Weak"), (-50, "Good")], "Excellent")
+W_WIFI = ([(-80, "Poor"), (-67, "Weak"), (-50, "Good")], "Excellent")
 
 W = 3  # 8 tiles across the 24-column grid
 
@@ -309,43 +334,43 @@ panels = [
          T_WIFI)
     for i, (d, n) in enumerate(DEVICES.items())
 ] + [
-    # Once per room picked in the Room menu at the top (all by default).
-    row("${room:text}", 4, repeat="room"),
-    stat("Temperature", labelled(here("indoor", "temp_c"), W_INDOOR), "celsius",
-         {"x": 0, "y": 5, "w": 8, "h": 4}, D_INDOOR_T, 1, T_INDOOR),
-    stat("Humidity", labelled(here("indoor", "humidity"), W_HUMIDITY), "percent",
-         {"x": 8, "y": 5, "w": 8, "h": 4}, D_HUMIDITY, 0, T_HUMIDITY),
-    stat("CO2", labelled(here("co2", "ppm"), W_CO2), "ppm", {"x": 16, "y": 5, "w": 8, "h": 4}, D_CO2, 0,
-         T_CO2),
-    graph("CO2", [("CO2", here("co2", "ppm", empty=True))], "ppm", {"x": 0, "y": 9, "w": 24, "h": 8}, D_CO2,
-          0, T_CO2),
-    graph("Temperature", [("Indoor", here("indoor", "temp_c", empty=True)),
+    # The rooms picked in the Room menu at the top (all by default), side by
+    # side: one value per room on each tile, one line per room on each graph.
+    row("Rooms", 4),
+    stat("Temperature", room_tile("indoor", "temp_c", W_INDOOR), "celsius",
+         {"x": 0, "y": 5, "w": 8, "h": 5}, D_INDOOR_T, 1, T_INDOOR),
+    stat("Humidity", room_tile("indoor", "humidity", W_HUMIDITY), "percent",
+         {"x": 8, "y": 5, "w": 8, "h": 5}, D_HUMIDITY, 0, T_HUMIDITY),
+    stat("CO2", room_tile("co2", "ppm", W_CO2), "ppm", {"x": 16, "y": 5, "w": 8, "h": 5}, D_CO2, 0, T_CO2),
+    graph("CO2", [(ROOM_NAME, rooms("co2", "ppm", empty=True))], "ppm", {"x": 0, "y": 10, "w": 24, "h": 8},
+          D_CO2, 0, T_CO2),
+    graph("Temperature", [(ROOM_NAME, rooms("indoor", "temp_c", empty=True)),
                           ("Outdoor", outside("outdoor", "temp_c", empty=True))],
-          "celsius", {"x": 0, "y": 17, "w": 12, "h": 9}, D_INDOOR_T + " " + D_OUTDOOR, 1),
-    graph("Humidity", [("Humidity", here("indoor", "humidity", empty=True))], "percent",
-          {"x": 12, "y": 17, "w": 12, "h": 9}, D_HUMIDITY, 0, T_HUMIDITY),
+          "celsius", {"x": 0, "y": 18, "w": 12, "h": 9}, D_INDOOR_T + " " + D_OUTDOOR, 1),
+    graph("Humidity", [(ROOM_NAME, rooms("indoor", "humidity", empty=True))], "percent",
+          {"x": 12, "y": 18, "w": 12, "h": 9}, D_HUMIDITY, 0, T_HUMIDITY),
 
-    row("Outside", 26),
+    row("Outside", 27),
     graph("Pressure", [("Pressure", outside("indoor", "pressure_hpa", empty=True))], "pressurehpa",
-          {"x": 0, "y": 27, "w": 24, "h": 8}, D_PRESSURE, 1),
+          {"x": 0, "y": 28, "w": 24, "h": 8}, D_PRESSURE, 1),
     graph("Air quality (European AQI)", [("AQI", outside("air", "aqi", empty=True))], "none",
-          {"x": 0, "y": 35, "w": 12, "h": 9}, D_AQI, 0, T_AQI),
+          {"x": 0, "y": 36, "w": 12, "h": 9}, D_AQI, 0, T_AQI),
     graph("Pollen (grains/m³)",
           [(n.capitalize(), pollen(n)) for n in ("alder", "birch", "grass", "mugwort", "ragweed")], "none",
-          {"x": 12, "y": 35, "w": 12, "h": 9}, D_POLLEN, 0, T_POLLEN, no_value="No pollen in this time range"),
+          {"x": 12, "y": 36, "w": 12, "h": 9}, D_POLLEN, 0, T_POLLEN, no_value="No pollen in this time range"),
     graph("Outdoor wind and UV", [("Wind", outside("outdoor", "wind_kmh", empty=True)),
                                   ("UV max", outside("outdoor", "uv", empty=True))],
-          "velocitykmh", {"x": 0, "y": 44, "w": 24, "h": 8}, D_WIND_UV,
+          "velocitykmh", {"x": 0, "y": 45, "w": 24, "h": 8}, D_WIND_UV,
           props={1: right_axis("none", "UV index", lineInterpolation="stepAfter")}),
 
     # Debugging only: collapsed so it doesn't take space day to day.
-    row("Devices", 52, collapsed=True, children=[
+    row("Devices", 53, collapsed=True, children=[
         stat(f"Uptime {n}", flux("device", "uptime_s", device=d), "dtdurations",
-             {"x": i * 4, "y": 53, "w": 4, "h": 7}, D_UPTIME, 2, level=False)
+             {"x": i * 4, "y": 54, "w": 4, "h": 7}, D_UPTIME, 2, level=False)
         for i, (d, n) in enumerate(DEVICES.items())
     ] + [
-        graph("WiFi", per_device("device", "rssi"), "dBm", {"x": 8, "y": 53, "w": 8, "h": 7}, D_WIFI),
-        graph("Free heap", per_device("device", "heap_free_kb"), "kbytes", {"x": 16, "y": 53, "w": 8, "h": 7},
+        graph("WiFi", per_device("device", "rssi"), "dBm", {"x": 8, "y": 54, "w": 8, "h": 7}, D_WIFI),
+        graph("Free heap", per_device("device", "heap_free_kb"), "kbytes", {"x": 16, "y": 54, "w": 8, "h": 7},
               D_HEAP),
     ]),
 ]

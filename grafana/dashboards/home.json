@@ -542,7 +542,7 @@
     {
       "id": 9,
       "type": "row",
-      "title": "${room:text}",
+      "title": "Rooms",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -550,8 +550,7 @@
         "w": 24,
         "h": 1
       },
-      "panels": [],
-      "repeat": "room"
+      "panels": []
     },
     {
       "id": 10,
@@ -562,7 +561,7 @@
         "x": 0,
         "y": 5,
         "w": 8,
-        "h": 4
+        "h": 5
       },
       "datasource": {
         "type": "influxdb",
@@ -575,7 +574,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"temp_c\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 18.0 then \"Cold\" else if x[0] < 20.0 then \"Cool\" else if x[0] < 25.0 then \"Comfortable\" else if x[0] < 28.0 then \"Warm\" else \"Hot\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"temp_c\")\n  |> map(fn: (r) => ({r with room: if exists r.room then r.room else \"office\"}))\n  |> filter(fn: (r) => contains(value: r.room, set: ${room:json}))\n  |> map(fn: (r) => ({r with room: if r.room == \"bedroom\" then \"Bedroom\" else if r.room == \"office\" then \"Office\" else r.room}))\n  |> group(columns: [\"_measurement\", \"_field\", \"room\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nlv = data |> last()\n  |> map(fn: (r) => ({room: r.room, level: r.room + \": \" + (if r._value < 18.0 then \"Cold\" else if r._value < 20.0 then \"Cool\" else if r._value < 25.0 then \"Comfortable\" else if r._value < 28.0 then \"Warm\" else \"Hot\")}))\njoin(tables: {d: data, l: lv}, on: [\"room\"])\n  |> group(columns: [\"_measurement\", \"_field\", \"level\"])"
         }
       ],
       "fieldConfig": {
@@ -632,7 +631,7 @@
         "x": 8,
         "y": 5,
         "w": 8,
-        "h": 4
+        "h": 5
       },
       "datasource": {
         "type": "influxdb",
@@ -645,7 +644,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"humidity\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 30.0 then \"Dry\" else if x[0] < 40.0 then \"A bit dry\" else if x[0] < 60.0 then \"Comfortable\" else if x[0] < 70.0 then \"Humid\" else \"Too humid\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"humidity\")\n  |> map(fn: (r) => ({r with room: if exists r.room then r.room else \"office\"}))\n  |> filter(fn: (r) => contains(value: r.room, set: ${room:json}))\n  |> map(fn: (r) => ({r with room: if r.room == \"bedroom\" then \"Bedroom\" else if r.room == \"office\" then \"Office\" else r.room}))\n  |> group(columns: [\"_measurement\", \"_field\", \"room\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nlv = data |> last()\n  |> map(fn: (r) => ({room: r.room, level: r.room + \": \" + (if r._value < 30.0 then \"Dry\" else if r._value < 40.0 then \"A bit dry\" else if r._value < 60.0 then \"Comfortable\" else if r._value < 70.0 then \"Humid\" else \"Too humid\")}))\njoin(tables: {d: data, l: lv}, on: [\"room\"])\n  |> group(columns: [\"_measurement\", \"_field\", \"level\"])"
         }
       ],
       "fieldConfig": {
@@ -706,7 +705,7 @@
         "x": 16,
         "y": 5,
         "w": 8,
-        "h": 4
+        "h": 5
       },
       "datasource": {
         "type": "influxdb",
@@ -719,7 +718,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"co2\" and r._field == \"ppm\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 800.0 then \"Fresh\" else if x[0] < 1000.0 then \"Fine\" else if x[0] < 1400.0 then \"Stuffy\" else \"Open a window\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"co2\" and r._field == \"ppm\")\n  |> map(fn: (r) => ({r with room: if exists r.room then r.room else \"office\"}))\n  |> filter(fn: (r) => contains(value: r.room, set: ${room:json}))\n  |> map(fn: (r) => ({r with room: if r.room == \"bedroom\" then \"Bedroom\" else if r.room == \"office\" then \"Office\" else r.room}))\n  |> group(columns: [\"_measurement\", \"_field\", \"room\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nlv = data |> last()\n  |> map(fn: (r) => ({room: r.room, level: r.room + \": \" + (if r._value < 800.0 then \"Fresh\" else if r._value < 1000.0 then \"Fine\" else if r._value < 1400.0 then \"Stuffy\" else \"Open a window\")}))\njoin(tables: {d: data, l: lv}, on: [\"room\"])\n  |> group(columns: [\"_measurement\", \"_field\", \"level\"])"
         }
       ],
       "fieldConfig": {
@@ -774,7 +773,7 @@
       "description": "CO2 in the room, in ppm, from the SCD41 on the device in this room (one reading per 30 s). Outdoor air is about 420. Below 800 fresh (green); 800-1000 fine (yellow); 1000-1400 stuffy, concentration drops, time to air the room (orange); above 1400 open a window now (red). Breathing on the sensor makes it jump.",
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 10,
         "w": 24,
         "h": 8
       },
@@ -789,7 +788,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"co2\" and r._field == \"ppm\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"co2\" and r._field == \"ppm\")\n  |> map(fn: (r) => ({r with room: if exists r.room then r.room else \"office\"}))\n  |> filter(fn: (r) => contains(value: r.room, set: ${room:json}))\n  |> map(fn: (r) => ({r with room: if r.room == \"bedroom\" then \"Bedroom\" else if r.room == \"office\" then \"Office\" else r.room}))\n  |> group(columns: [\"_measurement\", \"_field\", \"room\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
         }
       ],
       "fieldConfig": {
@@ -839,7 +838,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "CO2"
+                "value": "${__field.labels.room}"
               }
             ]
           }
@@ -869,7 +868,7 @@
       "description": "Room temperature from the BME280 on the device in this room. Comfortable: 20-24 °C (green). Below 18 blue, above 25 orange, above 28 red. Current outdoor temperature and weather in central Berlin (Open-Meteo), refreshed every 15 min.",
       "gridPos": {
         "x": 0,
-        "y": 17,
+        "y": 18,
         "w": 12,
         "h": 9
       },
@@ -884,7 +883,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"temp_c\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"temp_c\")\n  |> map(fn: (r) => ({r with room: if exists r.room then r.room else \"office\"}))\n  |> filter(fn: (r) => contains(value: r.room, set: ${room:json}))\n  |> map(fn: (r) => ({r with room: if r.room == \"bedroom\" then \"Bedroom\" else if r.room == \"office\" then \"Office\" else r.room}))\n  |> group(columns: [\"_measurement\", \"_field\", \"room\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
         },
         {
           "refId": "B",
@@ -915,7 +914,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Indoor"
+                "value": "${__field.labels.room}"
               }
             ]
           },
@@ -957,7 +956,7 @@
       "description": "Indoor relative humidity. Comfortable: 40-60 % (green). Below 30 % dry air (orange): dry eyes/throat. Above 60 % yellow, above 70 % red: mould risk, time to air the room.",
       "gridPos": {
         "x": 12,
-        "y": 17,
+        "y": 18,
         "w": 12,
         "h": 9
       },
@@ -972,7 +971,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"humidity\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"humidity\")\n  |> map(fn: (r) => ({r with room: if exists r.room then r.room else \"office\"}))\n  |> filter(fn: (r) => contains(value: r.room, set: ${room:json}))\n  |> map(fn: (r) => ({r with room: if r.room == \"bedroom\" then \"Bedroom\" else if r.room == \"office\" then \"Office\" else r.room}))\n  |> group(columns: [\"_measurement\", \"_field\", \"room\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
         }
       ],
       "fieldConfig": {
@@ -1026,7 +1025,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Humidity"
+                "value": "${__field.labels.room}"
               }
             ]
           }
@@ -1056,7 +1055,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 27,
         "w": 24,
         "h": 1
       },
@@ -1069,7 +1068,7 @@
       "description": "Air pressure in hPa, from the desk display (same in every room and outside). Reads about 4 hPa below weather reports: those are converted to sea level, Berlin is ~35 m up. Rough guide (weather-report values): under 1000 low, unsettled, rain and wind likely; 1010-1020 normal; above 1025 high, settled, dry. The word on the tile uses those, shifted down 4 hPa. The trend matters more than the value: see Pressure 3h.",
       "gridPos": {
         "x": 0,
-        "y": 27,
+        "y": 28,
         "w": 24,
         "h": 8
       },
@@ -1137,7 +1136,7 @@
       "description": "European Air Quality Index for Berlin (Open-Meteo, refreshed every 15 min). 0-20 good, 20-40 fair (green), 40-60 moderate (yellow), 60-80 poor (orange), 80-100 very poor (red), above 100 extremely poor (purple).",
       "gridPos": {
         "x": 0,
-        "y": 35,
+        "y": 36,
         "w": 12,
         "h": 9
       },
@@ -1236,7 +1235,7 @@
       "description": "Pollen in the air, grains per m³ (Open-Meteo, Europe only). Bands: 1-10 low, 11-50 medium (yellow), above 50 high (red). Types at zero over the whole time range are left out; zero outside the season (about Oct-Jan).",
       "gridPos": {
         "x": 12,
-        "y": 35,
+        "y": 36,
         "w": 12,
         "h": 9
       },
@@ -1408,7 +1407,7 @@
       "description": "Outdoor wind speed (km/h, left axis) and today's maximum UV index (right axis). UV: 0-2 low, 3-5 moderate, 6-7 high, 8+ very high.",
       "gridPos": {
         "x": 0,
-        "y": 44,
+        "y": 45,
         "w": 24,
         "h": 8
       },
@@ -1512,7 +1511,7 @@
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 52,
+        "y": 53,
         "w": 24,
         "h": 1
       },
@@ -1524,7 +1523,7 @@
           "description": "Time since the device last restarted. Drops to zero after a reset: normal after flashing or unplugging, otherwise a crash or a power problem (check the boot log for BROWNOUT). Each restart is a marker on the graphs.",
           "gridPos": {
             "x": 0,
-            "y": 53,
+            "y": 54,
             "w": 4,
             "h": 7
           },
@@ -1570,7 +1569,7 @@
           "description": "Time since the device last restarted. Drops to zero after a reset: normal after flashing or unplugging, otherwise a crash or a power problem (check the boot log for BROWNOUT). Each restart is a marker on the graphs.",
           "gridPos": {
             "x": 4,
-            "y": 53,
+            "y": 54,
             "w": 4,
             "h": 7
           },
@@ -1616,7 +1615,7 @@
           "description": "WiFi signal strength at the device, in dBm: closer to 0 is stronger. -30 to -50 excellent, -50 to -67 good (green); -67 to -80 weak, occasional slow requests (orange); below -80 poor, dropouts (red). Useful when fetches fail or after moving a device.",
           "gridPos": {
             "x": 8,
-            "y": 53,
+            "y": 54,
             "w": 8,
             "h": 7
           },
@@ -1704,7 +1703,7 @@
           "description": "Memory left on each ESP32. Desk display: ~110-190 KB is normal. A steady decline over days would mean a memory leak.",
           "gridPos": {
             "x": 16,
-            "y": 53,
+            "y": 54,
             "w": 8,
             "h": 7
           },

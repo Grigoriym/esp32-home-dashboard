@@ -42,8 +42,9 @@ Give the machine a fixed LAN IP (DHCP reservation in the router), or the
 devices lose it after a router restart.
 
 The dashboard: whole-home tiles at the top (outdoor, AQI, pressure, which
-devices are online, their WiFi), then one section per room (the Room menu
-at the top picks which), then Outside, then Devices (collapsed:
+devices are online, their WiFi), then Rooms: the rooms picked in the Room
+menu at the top side by side (one value per room on each tile, one line per
+room on each graph, outdoor temperature once), then Outside, then Devices (collapsed:
 uptime, WiFi, free heap per device). Restarts are markers on every graph.
 
 ## Data
