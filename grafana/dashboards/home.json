@@ -1,0 +1,1847 @@
+{
+  "uid": "desk",
+  "title": "Home",
+  "tags": [
+    "esp32"
+  ],
+  "timezone": "Europe/Berlin",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "editable": false,
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Outdoor",
+      "description": "Current outdoor temperature and weather in central Berlin (Open-Meteo), refreshed every 15 min.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "import \"dict\"\ndata = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"temp_c\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\ncode = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"weather_code\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> last()\n  |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: code) == 0 then \"\" else dict.get(dict: [0: \"Clear\", 1: \"Mostly clear\", 2: \"Partly cloudy\", 3: \"Overcast\", 45: \"Fog\", 48: \"Fog\", 51: \"Drizzle\", 53: \"Drizzle\", 55: \"Drizzle\", 56: \"Freezing drizzle\", 57: \"Freezing drizzle\", 61: \"Light rain\", 63: \"Rain\", 65: \"Heavy rain\", 66: \"Freezing rain\", 67: \"Freezing rain\", 71: \"Light snow\", 73: \"Snow\", 75: \"Heavy snow\", 77: \"Snow grains\", 80: \"Showers\", 81: \"Showers\", 82: \"Heavy showers\", 85: \"Snow showers\", 86: \"Snow showers\", 95: \"Thunderstorm\", 96: \"Thunderstorm, hail\", 99: \"Thunderstorm, hail\"], key: int(v: code[0]), default: \"\")\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 0,
+          "displayName": "${__field.labels.level}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "area",
+        "colorMode": "none",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "AQI",
+      "description": "European Air Quality Index for Berlin (Open-Meteo, refreshed every 15 min). 0-20 good, 20-40 fair (green), 40-60 moderate (yellow), 60-80 poor (orange), 80-100 very poor (red), above 100 extremely poor (purple).",
+      "gridPos": {
+        "x": 3,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"aqi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 20.0 then \"Good\" else if x[0] < 40.0 then \"Fair\" else if x[0] < 60.0 then \"Moderate\" else if x[0] < 80.0 then \"Poor\" else if x[0] < 100.0 then \"Very poor\" else \"Extremely poor\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 40
+              },
+              {
+                "color": "orange",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 80
+              },
+              {
+                "color": "purple",
+                "value": 100
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "displayName": "${__field.labels.level}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "area",
+        "colorMode": "value",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Pressure",
+      "description": "Air pressure in hPa, from the desk display (same in every room and outside). Reads about 4 hPa below weather reports: those are converted to sea level, Berlin is ~35 m up. Rough guide (weather-report values): under 1000 low, unsettled, rain and wind likely; 1010-1020 normal; above 1025 high, settled, dry. The word on the tile uses those, shifted down 4 hPa. The trend matters more than the value: see Pressure 3h.",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"pressure_hpa\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 996.0 then \"Low\" else if x[0] < 1021.0 then \"Normal\" else \"High\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pressurehpa",
+          "decimals": 0,
+          "displayName": "${__field.labels.level}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "area",
+        "colorMode": "none",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Pressure 3h",
+      "description": "Pressure change over the last 3 hours. Falling more than 3 hPa (orange/red): weather getting worse, rain or wind coming. Rising more than 3 hPa (blue): clearing up. Within ±1: no change.",
+      "gridPos": {
+        "x": 9,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "raw = from(bucket: \"desk\")\n  |> range(start: -3h)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"pressure_hpa\")\n  |> filter(fn: (r) => r.device == \"desk\")\ndata = union(tables: [raw |> first(), raw |> last()])\n  |> sort(columns: [\"_time\"])\n  |> difference()\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < -6.0 then \"Falling fast\" else if x[0] < -3.0 then \"Falling\" else if x[0] < -1.0 then \"Falling a bit\" else if x[0] < 1.0 then \"Steady\" else if x[0] < 3.0 then \"Rising a bit\" else \"Rising\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pressurehpa",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": -6
+              },
+              {
+                "color": "yellow",
+                "value": -3
+              },
+              {
+                "color": "green",
+                "value": -1
+              },
+              {
+                "color": "text",
+                "value": 1
+              },
+              {
+                "color": "blue",
+                "value": 3
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "displayName": "${__field.labels.level}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "area",
+        "colorMode": "value",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Desk display",
+      "description": "Online while the device uploads (every 60 s). No upload for 3 min: shows how long it has been off. Graphs have a gap there, and a marker where it came back (<device> restarted).",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"desk\")\n  |> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\" and r.device == \"desk\")\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\n  |> map(fn: (r) => ({r with level: if r._value < 180.0 then \"Desk display\" else \"Desk display off for\"}))\n  |> group(columns: [\"level\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dtdurations",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 180
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "range",
+              "options": {
+                "from": 0,
+                "to": 180,
+                "result": {
+                  "text": "Online",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "displayName": "${__field.labels.level}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Flip clock",
+      "description": "Online while the device uploads (every 60 s). No upload for 3 min: shows how long it has been off. Graphs have a gap there, and a marker where it came back (<device> restarted).",
+      "gridPos": {
+        "x": 15,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"desk\")\n  |> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\" and r.device == \"clock\")\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\n  |> map(fn: (r) => ({r with level: if r._value < 180.0 then \"Flip clock\" else \"Flip clock off for\"}))\n  |> group(columns: [\"level\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dtdurations",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 180
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "range",
+              "options": {
+                "from": 0,
+                "to": 180,
+                "result": {
+                  "text": "Online",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "displayName": "${__field.labels.level}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "WiFi Desk display",
+      "description": "WiFi signal strength at the device, in dBm: closer to 0 is stronger. -30 to -50 excellent, -50 to -67 good (green); -67 to -80 weak, occasional slow requests (orange); below -80 poor, dropouts (red). Useful when fetches fail or after moving a device.",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < -80.0 then \"Poor\" else if x[0] < -67.0 then \"Weak\" else if x[0] < -50.0 then \"Good\" else \"Excellent\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dBm",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": -80
+              },
+              {
+                "color": "green",
+                "value": -67
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "displayName": "${__field.labels.level}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "area",
+        "colorMode": "value",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "WiFi Flip clock",
+      "description": "WiFi signal strength at the device, in dBm: closer to 0 is stronger. -30 to -50 excellent, -50 to -67 good (green); -67 to -80 weak, occasional slow requests (orange); below -80 poor, dropouts (red). Useful when fetches fail or after moving a device.",
+      "gridPos": {
+        "x": 21,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < -80.0 then \"Poor\" else if x[0] < -67.0 then \"Weak\" else if x[0] < -50.0 then \"Good\" else \"Excellent\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dBm",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": -80
+              },
+              {
+                "color": "green",
+                "value": -67
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "displayName": "${__field.labels.level}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "area",
+        "colorMode": "value",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "${room:text}",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [],
+      "repeat": "room"
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Temperature",
+      "description": "Room temperature from the BME280 on the device in this room. Comfortable: 20-24 °C (green). Below 18 blue, above 25 orange, above 28 red.",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"temp_c\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 18.0 then \"Cold\" else if x[0] < 20.0 then \"Cool\" else if x[0] < 25.0 then \"Comfortable\" else if x[0] < 28.0 then \"Warm\" else \"Hot\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 18
+              },
+              {
+                "color": "orange",
+                "value": 25
+              },
+              {
+                "color": "red",
+                "value": 28
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "displayName": "${__field.labels.level}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "area",
+        "colorMode": "value",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Humidity",
+      "description": "Indoor relative humidity. Comfortable: 40-60 % (green). Below 30 % dry air (orange): dry eyes/throat. Above 60 % yellow, above 70 % red: mould risk, time to air the room.",
+      "gridPos": {
+        "x": 8,
+        "y": 5,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"humidity\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 30.0 then \"Dry\" else if x[0] < 40.0 then \"A bit dry\" else if x[0] < 60.0 then \"Comfortable\" else if x[0] < 70.0 then \"Humid\" else \"Too humid\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 30
+              },
+              {
+                "color": "green",
+                "value": 40
+              },
+              {
+                "color": "yellow",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 70
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "displayName": "${__field.labels.level}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "area",
+        "colorMode": "value",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "CO2",
+      "description": "CO2 in the room, in ppm, from the SCD41 on the device in this room (one reading per 30 s). Outdoor air is about 420. Below 800 fresh (green); 800-1000 fine (yellow); 1000-1400 stuffy, concentration drops, time to air the room (orange); above 1400 open a window now (red). Breathing on the sensor makes it jump.",
+      "gridPos": {
+        "x": 16,
+        "y": 5,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"co2\" and r._field == \"ppm\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 800.0 then \"Fresh\" else if x[0] < 1000.0 then \"Fine\" else if x[0] < 1400.0 then \"Stuffy\" else \"Open a window\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ppm",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 800
+              },
+              {
+                "color": "orange",
+                "value": 1000
+              },
+              {
+                "color": "red",
+                "value": 1400
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "displayName": "${__field.labels.level}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "area",
+        "colorMode": "value",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "CO2",
+      "description": "CO2 in the room, in ppm, from the SCD41 on the device in this room (one reading per 30 s). Outdoor air is about 420. Below 800 fresh (green); 800-1000 fine (yellow); 1000-1400 stuffy, concentration drops, time to air the room (orange); above 1400 open a window now (red). Breathing on the sensor makes it jump.",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"co2\" and r._field == \"ppm\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ppm",
+          "decimals": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 300000,
+            "thresholdsStyle": {
+              "mode": "area"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 800
+              },
+              {
+                "color": "orange",
+                "value": 1000
+              },
+              {
+                "color": "red",
+                "value": 1400
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "CO2"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Temperature",
+      "description": "Room temperature from the BME280 on the device in this room. Comfortable: 20-24 °C (green). Below 18 blue, above 25 orange, above 28 red. Current outdoor temperature and weather in central Berlin (Open-Meteo), refreshed every 15 min.",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"temp_c\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"temp_c\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 300000
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Indoor"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Outdoor"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Humidity",
+      "description": "Indoor relative humidity. Comfortable: 40-60 % (green). Below 30 % dry air (orange): dry eyes/throat. Above 60 % yellow, above 70 % red: mould risk, time to air the room.",
+      "gridPos": {
+        "x": 12,
+        "y": 17,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"humidity\")\n  |> filter(fn: (r) => (if exists r.room then r.room else \"office\") == \"${room}\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 300000,
+            "thresholdsStyle": {
+              "mode": "area"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 30
+              },
+              {
+                "color": "green",
+                "value": 40
+              },
+              {
+                "color": "yellow",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 70
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Humidity"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "row",
+      "title": "Outside",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Pressure",
+      "description": "Air pressure in hPa, from the desk display (same in every room and outside). Reads about 4 hPa below weather reports: those are converted to sea level, Berlin is ~35 m up. Rough guide (weather-report values): under 1000 low, unsettled, rain and wind likely; 1010-1020 normal; above 1025 high, settled, dry. The word on the tile uses those, shifted down 4 hPa. The trend matters more than the value: see Pressure 3h.",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"pressure_hpa\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pressurehpa",
+          "decimals": 1,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 300000
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Pressure"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Air quality (European AQI)",
+      "description": "European Air Quality Index for Berlin (Open-Meteo, refreshed every 15 min). 0-20 good, 20-40 fair (green), 40-60 moderate (yellow), 60-80 poor (orange), 80-100 very poor (red), above 100 extremely poor (purple).",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"aqi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 300000,
+            "thresholdsStyle": {
+              "mode": "area"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 40
+              },
+              {
+                "color": "orange",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 80
+              },
+              {
+                "color": "purple",
+                "value": 100
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "AQI"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Pollen (grains/m³)",
+      "description": "Pollen in the air, grains per m³ (Open-Meteo, Europe only). Bands: 1-10 low, 11-50 medium (yellow), above 50 high (red). Types at zero over the whole time range are left out; zero outside the season (about Oct-Jan).",
+      "gridPos": {
+        "x": 12,
+        "y": 35,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"alder\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"birch\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"grass\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"mugwort\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"ragweed\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 300000,
+            "thresholdsStyle": {
+              "mode": "area"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 11
+              },
+              {
+                "color": "red",
+                "value": 51
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No pollen in this time range"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Alder"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Birch"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Grass"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Mugwort"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "E"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Ragweed"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Outdoor wind and UV",
+      "description": "Outdoor wind speed (km/h, left axis) and today's maximum UV index (right axis). UV: 0-2 low, 3-5 moderate, 6-7 high, 8+ very high.",
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"wind_kmh\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"uv\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "velocitykmh",
+          "decimals": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 300000
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Wind"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "UV max"
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "UV index"
+              },
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "row",
+      "title": "Devices",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 21,
+          "type": "stat",
+          "title": "Uptime Desk display",
+          "description": "Time since the device last restarted. Drops to zero after a reset: normal after flashing or unplugging, otherwise a crash or a power problem (check the boot log for BROWNOUT). Each restart is a marker on the graphs.",
+          "gridPos": {
+            "x": 0,
+            "y": 53,
+            "w": 4,
+            "h": 7
+          },
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "influxdb",
+                "uid": "influxdb"
+              },
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "dtdurations",
+              "decimals": 2,
+              "displayName": "Uptime Desk display"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "graphMode": "area",
+            "colorMode": "none",
+            "textMode": "value"
+          }
+        },
+        {
+          "id": 22,
+          "type": "stat",
+          "title": "Uptime Flip clock",
+          "description": "Time since the device last restarted. Drops to zero after a reset: normal after flashing or unplugging, otherwise a crash or a power problem (check the boot log for BROWNOUT). Each restart is a marker on the graphs.",
+          "gridPos": {
+            "x": 4,
+            "y": 53,
+            "w": 4,
+            "h": 7
+          },
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "influxdb",
+                "uid": "influxdb"
+              },
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "dtdurations",
+              "decimals": 2,
+              "displayName": "Uptime Flip clock"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "graphMode": "area",
+            "colorMode": "none",
+            "textMode": "value"
+          }
+        },
+        {
+          "id": 23,
+          "type": "timeseries",
+          "title": "WiFi",
+          "description": "WiFi signal strength at the device, in dBm: closer to 0 is stronger. -30 to -50 excellent, -50 to -67 good (green); -67 to -80 weak, occasional slow requests (orange); below -80 poor, dropouts (red). Useful when fetches fail or after moving a device.",
+          "gridPos": {
+            "x": 8,
+            "y": 53,
+            "w": 8,
+            "h": 7
+          },
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "influxdb",
+                "uid": "influxdb"
+              },
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "influxdb",
+                "uid": "influxdb"
+              },
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "dBm",
+              "decimals": 0,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "never",
+                "spanNulls": 300000
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Desk display"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Flip clock"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": [
+                "min",
+                "max",
+                "mean"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          }
+        },
+        {
+          "id": 24,
+          "type": "timeseries",
+          "title": "Free heap",
+          "description": "Memory left on each ESP32. Desk display: ~110-190 KB is normal. A steady decline over days would mean a memory leak.",
+          "gridPos": {
+            "x": 16,
+            "y": 53,
+            "w": 8,
+            "h": 7
+          },
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "influxdb",
+                "uid": "influxdb"
+              },
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"heap_free_kb\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "influxdb",
+                "uid": "influxdb"
+              },
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"heap_free_kb\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "kbytes",
+              "decimals": 0,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "never",
+                "spanNulls": 300000
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Desk display"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Flip clock"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": [
+                "min",
+                "max",
+                "mean"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "room",
+        "label": "Room",
+        "multi": true,
+        "includeAll": true,
+        "query": "Bedroom : bedroom, Office : office",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "$__all"
+          },
+          {
+            "selected": false,
+            "text": "Bedroom",
+            "value": "bedroom"
+          },
+          {
+            "selected": false,
+            "text": "Office",
+            "value": "office"
+          }
+        ]
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "name": "Restarts",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb"
+        },
+        "enable": true,
+        "iconColor": "rgba(255, 152, 48, 0.7)",
+        "target": {
+          "refId": "Anno",
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\")\n  |> group(columns: [\"device\"])\n  |> sort(columns: [\"_time\"])\n  |> duplicate(column: \"_value\", as: \"up\")\n  |> difference()\n  |> filter(fn: (r) => r._value < 0.0)\n  |> map(fn: (r) => ({_time: time(v: int(v: r._time) - int(v: r.up) * 1000000000), text: if r.device == \"desk\" then \"Desk display restarted\" else if r.device == \"clock\" then \"Flip clock restarted\" else \"Restarted\"}))"
+        }
+      }
+    ]
+  },
+  "description": "Hover the (i) next to a panel title for what its numbers mean."
+}

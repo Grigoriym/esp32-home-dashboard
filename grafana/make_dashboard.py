@@ -1,24 +1,50 @@
 #!/usr/bin/env python3
-"""Generates dashboards/desk.json, the Grafana dashboard. Edit this, not the
+"""Generates dashboards/home.json, the Grafana dashboard. Edit this, not the
 JSON, then run it: python3 make_dashboard.py (Grafana reloads the file)."""
 import json
 import os
 
 DS = {"type": "influxdb", "uid": "influxdb"}
 
-# The display uploads every 60 s: no reading for longer than this = offline.
+# Devices upload every 60 s: no reading for longer than this = offline.
 ONLINE_S = 180
 
+# Tag device= (fixed per board) -> name on the dashboard.
+DEVICES = {"desk": "Desk display", "clock": "Flip clock"}
+# Tag room= (set per install, METRICS_ROOM) -> name on the dashboard.
+ROOMS = {"bedroom": "Bedroom", "office": "Office"}
+# Readings from before the room tag (desk display, until 2026-11-27) have no
+# room: they were taken in the office. InfluxDB can't re-tag stored points,
+# so the room filter maps them there.
+ROOM_OF = 'if exists r.room then r.room else "office"'
+# Outdoor weather and air quality come from the desk display only.
+OUTSIDE_DEVICE = "desk"
 
-def flux(meas, field, agg="mean", empty=False):
+
+def flux(meas, field, agg="mean", empty=False, device=None, room=None):
     """empty=True: windows with no data come back as nulls, so a graph can
-    break its line while the display was off (see spanNulls in graph())."""
-    return (
-        'from(bucket: "desk")\n'
-        "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
-        f'  |> filter(fn: (r) => r._measurement == "{meas}" and r._field == "{field}")\n'
-        f"  |> aggregateWindow(every: v.windowPeriod, fn: {agg}, createEmpty: {str(empty).lower()})"
-    )
+    break its line while the device was off (see spanNulls in graph()).
+    device: only that board's readings. room: a room's readings, whichever
+    board sent them, merged into one series."""
+    q = ('from(bucket: "desk")\n'
+         "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
+         f'  |> filter(fn: (r) => r._measurement == "{meas}" and r._field == "{field}")\n')
+    if device:
+        q += f'  |> filter(fn: (r) => r.device == "{device}")\n'
+    if room:
+        q += (f'  |> filter(fn: (r) => ({ROOM_OF}) == "{room}")\n'
+              '  |> group(columns: ["_measurement", "_field"])\n'
+              '  |> sort(columns: ["_time"])\n')
+    return q + f"  |> aggregateWindow(every: v.windowPeriod, fn: {agg}, createEmpty: {str(empty).lower()})"
+
+
+def outside(meas, field, **kw):
+    return flux(meas, field, device=OUTSIDE_DEVICE, **kw)
+
+
+def here(meas, field, **kw):
+    """In the room of the repeated row (the $room variable)."""
+    return flux(meas, field, room="${room}", **kw)
 
 
 def words(ranges, top):
@@ -35,14 +61,16 @@ def labelled(query, level, prelude=""):
     the number, via displayName ${__field.labels.level})."""
     return (f"{prelude}data = {query}\n{level}\n"
             'data |> set(key: "level", value: level)\n'
-            '  |> group(columns: ["_start", "_stop", "_measurement", "_field", "device", "level"])')
+            '  |> group(columns: ["_start", "_stop", "_measurement", "_field", "level"])')
 
 
-# Last 3 h of pressure: newest minus oldest reading.
+# Last 3 h of pressure: newest minus oldest reading. Pressure is the same in
+# every room: the desk display's.
 PRESSURE_3H_PRELUDE = (
     'raw = from(bucket: "desk")\n'
     "  |> range(start: -3h)\n"
     '  |> filter(fn: (r) => r._measurement == "indoor" and r._field == "pressure_hpa")\n'
+    f'  |> filter(fn: (r) => r.device == "{OUTSIDE_DEVICE}")\n'
 )
 PRESSURE_3H = 'union(tables: [raw |> first(), raw |> last()])\n  |> sort(columns: ["_time"])\n  |> difference()'
 
@@ -57,6 +85,7 @@ WEATHER_LEVEL = (
     'code = from(bucket: "desk")\n'
     "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
     '  |> filter(fn: (r) => r._measurement == "outdoor" and r._field == "weather_code")\n'
+    f'  |> filter(fn: (r) => r.device == "{OUTSIDE_DEVICE}")\n'
     "  |> last()\n"
     '  |> findColumn(fn: (key) => true, column: "_value")\n'
     'level = if length(arr: code) == 0 then "" else dict.get(dict: ['
@@ -64,32 +93,40 @@ WEATHER_LEVEL = (
     + '], key: int(v: code[0]), default: "")'
 )
 
-# Seconds since the last upload, labelled "Display" while online.
-LAST_SEEN = (
-    'from(bucket: "desk")\n'
-    "  |> range(start: -30d)\n"
-    '  |> filter(fn: (r) => r._measurement == "device" and r._field == "uptime_s")\n'
-    "  |> last()\n"
-    "  |> map(fn: (r) => ({_time: r._time, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\n"
-    f'  |> map(fn: (r) => ({{r with level: if r._value < {ONLINE_S}.0 then "Display" else "Offline for"}}))\n'
-    '  |> group(columns: ["level"])'
-)
+def last_seen(device):
+    """Seconds since the device's last upload, labelled with its name while
+    online."""
+    name = DEVICES[device]
+    return (
+        'from(bucket: "desk")\n'
+        "  |> range(start: -30d)\n"
+        f'  |> filter(fn: (r) => r._measurement == "device" and r._field == "uptime_s" and r.device == "{device}")\n'
+        "  |> last()\n"
+        "  |> map(fn: (r) => ({_time: r._time, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\n"
+        f'  |> map(fn: (r) => ({{r with level: if r._value < {ONLINE_S}.0 then "{name}" else "{name} off for"}}))\n'
+        '  |> group(columns: ["level"])'
+    )
 
-# Boot moments: where uptime drops, minus the new uptime.
+
+# Boot moments: where a device's uptime drops, minus the new uptime.
 RESTARTS = (
     'from(bucket: "desk")\n'
     "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
     '  |> filter(fn: (r) => r._measurement == "device" and r._field == "uptime_s")\n'
+    '  |> group(columns: ["device"])\n'
+    '  |> sort(columns: ["_time"])\n'
     '  |> duplicate(column: "_value", as: "up")\n'
     "  |> difference()\n"
     "  |> filter(fn: (r) => r._value < 0.0)\n"
-    '  |> map(fn: (r) => ({_time: time(v: int(v: r._time) - int(v: r.up) * 1000000000), text: "Display restarted"}))'
+    "  |> map(fn: (r) => ({_time: time(v: int(v: r._time) - int(v: r.up) * 1000000000), text: "
+    + "".join(f'if r.device == "{d}" then "{n} restarted" else ' for d, n in DEVICES.items())
+    + '"Restarted"}))'
 )
 
 
 def pollen(field):
     """Hourly pollen, dropped entirely when it's zero over the whole range."""
-    return (f"data = {flux('air', field, 'max', empty=True)}\n"
+    return (f"data = {outside('air', field, agg='max', empty=True)}\n"
             'peak = data |> max() |> findColumn(fn: (key) => true, column: "_value")\n'
             "data |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)")
 
@@ -156,12 +193,16 @@ def graph(title, series, unit, grid, desc, decimals=0, thresholds=None, props=No
     return p
 
 
-def row(title, y, collapsed=False, children=()):
+def row(title, y, collapsed=False, children=(), repeat=None):
     """Section header. A collapsed row holds its panels; an open one is
-    followed by them."""
+    followed by them. repeat: a variable; Grafana draws the row and its
+    panels once per selected value."""
     _next_id[0] += 1
-    return {"id": _next_id[0], "type": "row", "title": title, "collapsed": collapsed,
-            "gridPos": {"x": 0, "y": y, "w": 24, "h": 1}, "panels": list(children)}
+    r = {"id": _next_id[0], "type": "row", "title": title, "collapsed": collapsed,
+         "gridPos": {"x": 0, "y": y, "w": 24, "h": 1}, "panels": list(children)}
+    if repeat:
+        r["repeat"] = repeat
+    return r
 
 
 def right_axis(unit, label, **extra):
@@ -172,12 +213,12 @@ def right_axis(unit, label, **extra):
 
 # --- what the numbers mean (shown in each panel's (i) tooltip) ---
 
-D_INDOOR_T = ("Room temperature from the BME280 on the display. "
+D_INDOOR_T = ("Room temperature from the BME280 on the device in this room. "
               "Comfortable: 20-24 °C (green). Below 18 blue, above 25 orange, above 28 red.")
 D_HUMIDITY = ("Indoor relative humidity. Comfortable: 40-60 % (green). "
               "Below 30 % dry air (orange): dry eyes/throat. "
               "Above 60 % yellow, above 70 % red: mould risk, time to air the room.")
-D_PRESSURE = ("Air pressure in hPa, measured in the room (same as outside). "
+D_PRESSURE = ("Air pressure in hPa, from the desk display (same in every room and outside). "
               "Reads about 4 hPa below weather reports: those are converted to sea level, "
               "Berlin is ~35 m up. Rough guide (weather-report values): under 1000 low, "
               "unsettled, rain and wind likely; 1010-1020 normal; above 1025 high, settled, dry. "
@@ -186,7 +227,7 @@ D_PRESSURE = ("Air pressure in hPa, measured in the room (same as outside). "
 D_PRESSURE_3H = ("Pressure change over the last 3 hours. "
                  "Falling more than 3 hPa (orange/red): weather getting worse, rain or wind coming. "
                  "Rising more than 3 hPa (blue): clearing up. Within ±1: no change.")
-D_CO2 = ("CO2 in the room, in ppm, from the SCD41 on the display (one reading per 30 s). "
+D_CO2 = ("CO2 in the room, in ppm, from the SCD41 on the device in this room (one reading per 30 s). "
          "Outdoor air is about 420. Below 800 fresh (green); 800-1000 fine (yellow); "
          "1000-1400 stuffy, concentration drops, time to air the room (orange); "
          "above 1400 open a window now (red). Breathing on the sensor makes it jump.")
@@ -195,14 +236,14 @@ D_OUTDOOR = ("Current outdoor temperature and weather in central Berlin (Open-Me
 D_AQI = ("European Air Quality Index for Berlin (Open-Meteo, refreshed every 15 min). "
          "0-20 good, 20-40 fair (green), 40-60 moderate (yellow), 60-80 poor (orange), "
          "80-100 very poor (red), above 100 extremely poor (purple).")
-D_WIFI = ("WiFi signal strength at the display, in dBm: closer to 0 is stronger. "
+D_WIFI = ("WiFi signal strength at the device, in dBm: closer to 0 is stronger. "
           "-30 to -50 excellent, -50 to -67 good (green); -67 to -80 weak, "
           "occasional slow requests (orange); below -80 poor, dropouts (red). "
-          "Useful when fetches fail or after moving the display.")
-D_STATUS = (f"Online while the display uploads (every 60 s). No upload for {ONLINE_S // 60} min: "
+          "Useful when fetches fail or after moving a device.")
+D_STATUS = (f"Online while the device uploads (every 60 s). No upload for {ONLINE_S // 60} min: "
             "shows how long it has been off. Graphs have a gap there, and a marker where it "
-            "came back (Display restarted).")
-D_UPTIME = ("Time since the display last restarted. "
+            "came back (<device> restarted).")
+D_UPTIME = ("Time since the device last restarted. "
             "Drops to zero after a reset: normal after flashing or unplugging, "
             "otherwise a crash or a power problem (check the boot log for BROWNOUT). "
             "Each restart is a marker on the graphs.")
@@ -212,9 +253,8 @@ D_POLLEN = ("Pollen in the air, grains per m³ (Open-Meteo, Europe only). "
             "zero outside the season (about Oct-Jan).")
 D_WIND_UV = ("Outdoor wind speed (km/h, left axis) and today's maximum UV index (right axis). "
              "UV: 0-2 low, 3-5 moderate, 6-7 high, 8+ very high.")
-D_DEVICE = ("Display health. WiFi dBm (left axis): see the WiFi tile. "
-            "Free heap (right axis): memory left on the ESP32; ~150-190 KB is normal, "
-            "a steady decline over days would mean a memory leak.")
+D_HEAP = ("Memory left on each ESP32. Desk display: ~110-190 KB is normal. "
+          "A steady decline over days would mean a memory leak.")
 
 T_INDOOR = steps("blue", (18, "green"), (25, "orange"), (28, "red"))
 T_HUMIDITY = steps("orange", (30, "yellow"), (40, "green"), (60, "yellow"), (70, "red"))
@@ -242,66 +282,94 @@ def tile(i):
     return {"x": i * W, "y": 0, "w": W, "h": 4}
 
 
-def tile_query(meas, field, level):
-    return labelled(flux(meas, field), level)
+ONLINE_MAP = [{"type": "range", "options": {"from": 0, "to": ONLINE_S,
+                                            "result": {"text": "Online", "color": "green"}}}]
+
+
+def per_device(meas, field):
+    """One series per device, named after it."""
+    return [(n, flux(meas, field, device=d, empty=True)) for d, n in DEVICES.items()]
 
 
 panels = [
-    stat("Indoor", tile_query("indoor", "temp_c", W_INDOOR), "celsius", tile(0), D_INDOOR_T, 1, T_INDOOR),
-    stat("Humidity", tile_query("indoor", "humidity", W_HUMIDITY), "percent", tile(1), D_HUMIDITY, 0,
-         T_HUMIDITY),
-    stat("Pressure", tile_query("indoor", "pressure_hpa", W_PRESSURE), "pressurehpa", tile(2), D_PRESSURE),
+    # Whole home: outside, pressure, and which devices are up.
+    stat("Outdoor", labelled(outside("outdoor", "temp_c"), WEATHER_LEVEL, 'import "dict"\n'), "celsius",
+         tile(0), D_OUTDOOR),
+    stat("AQI", labelled(outside("air", "aqi"), W_AQI), "none", tile(1), D_AQI, 0, T_AQI),
+    stat("Pressure", labelled(outside("indoor", "pressure_hpa"), W_PRESSURE), "pressurehpa", tile(2),
+         D_PRESSURE),
     stat("Pressure 3h", labelled(PRESSURE_3H, W_PRESSURE_3H, PRESSURE_3H_PRELUDE), "pressurehpa", tile(3),
          D_PRESSURE_3H, 1, T_PRESSURE_3H),
-    stat("Outdoor", labelled(flux("outdoor", "temp_c"), WEATHER_LEVEL, 'import "dict"\n'), "celsius", tile(4),
-         D_OUTDOOR),
-    stat("AQI", tile_query("air", "aqi", W_AQI), "none", tile(5), D_AQI, 0, T_AQI),
-    stat("WiFi signal", tile_query("device", "rssi", W_WIFI), "dBm", tile(6), D_WIFI, 0, T_WIFI),
-    stat("Display", LAST_SEEN, "dtdurations", tile(7), D_STATUS, 2, T_STATUS, sparkline=False,
-         mappings=[{"type": "range", "options": {"from": 0, "to": ONLINE_S,
-                                                 "result": {"text": "Online", "color": "green"}}}]),
+] + [
+    stat(n, last_seen(d), "dtdurations", tile(4 + i), D_STATUS, 2, T_STATUS, sparkline=False,
+         mappings=ONLINE_MAP)
+    for i, (d, n) in enumerate(DEVICES.items())
+] + [
+    stat(f"WiFi {n}", labelled(flux("device", "rssi", device=d), W_WIFI), "dBm", tile(6 + i), D_WIFI, 0,
+         T_WIFI)
+    for i, (d, n) in enumerate(DEVICES.items())
+] + [
+    # Once per room picked in the Room menu at the top (all by default).
+    row("${room:text}", 4, repeat="room"),
+    stat("Temperature", labelled(here("indoor", "temp_c"), W_INDOOR), "celsius",
+         {"x": 0, "y": 5, "w": 8, "h": 4}, D_INDOOR_T, 1, T_INDOOR),
+    stat("Humidity", labelled(here("indoor", "humidity"), W_HUMIDITY), "percent",
+         {"x": 8, "y": 5, "w": 8, "h": 4}, D_HUMIDITY, 0, T_HUMIDITY),
+    stat("CO2", labelled(here("co2", "ppm"), W_CO2), "ppm", {"x": 16, "y": 5, "w": 8, "h": 4}, D_CO2, 0,
+         T_CO2),
+    graph("CO2", [("CO2", here("co2", "ppm", empty=True))], "ppm", {"x": 0, "y": 9, "w": 24, "h": 8}, D_CO2,
+          0, T_CO2),
+    graph("Temperature", [("Indoor", here("indoor", "temp_c", empty=True)),
+                          ("Outdoor", outside("outdoor", "temp_c", empty=True))],
+          "celsius", {"x": 0, "y": 17, "w": 12, "h": 9}, D_INDOOR_T + " " + D_OUTDOOR, 1),
+    graph("Humidity", [("Humidity", here("indoor", "humidity", empty=True))], "percent",
+          {"x": 12, "y": 17, "w": 12, "h": 9}, D_HUMIDITY, 0, T_HUMIDITY),
 
-    row("Room", 4),
-    stat("CO2", tile_query("co2", "ppm", W_CO2), "ppm", {"x": 0, "y": 5, "w": 4, "h": 8}, D_CO2, 0, T_CO2),
-    graph("CO2", [("CO2", "co2", "ppm")], "ppm", {"x": 4, "y": 5, "w": 20, "h": 8}, D_CO2, 0, T_CO2),
-    graph("Temperature", [("Indoor", "indoor", "temp_c"), ("Outdoor", "outdoor", "temp_c")],
-          "celsius", {"x": 0, "y": 13, "w": 12, "h": 9}, D_INDOOR_T + " " + D_OUTDOOR, 1),
-    graph("Indoor humidity", [("Humidity", "indoor", "humidity")], "percent",
-          {"x": 12, "y": 13, "w": 12, "h": 9}, D_HUMIDITY, 0, T_HUMIDITY),
-    graph("Pressure", [("Pressure", "indoor", "pressure_hpa")], "pressurehpa",
-          {"x": 0, "y": 22, "w": 24, "h": 8}, D_PRESSURE, 1),
-
-    row("Outside", 30),
-    graph("Air quality (European AQI)", [("AQI", "air", "aqi")], "none",
-          {"x": 0, "y": 31, "w": 12, "h": 9}, D_AQI, 0, T_AQI),
+    row("Outside", 26),
+    graph("Pressure", [("Pressure", outside("indoor", "pressure_hpa", empty=True))], "pressurehpa",
+          {"x": 0, "y": 27, "w": 24, "h": 8}, D_PRESSURE, 1),
+    graph("Air quality (European AQI)", [("AQI", outside("air", "aqi", empty=True))], "none",
+          {"x": 0, "y": 35, "w": 12, "h": 9}, D_AQI, 0, T_AQI),
     graph("Pollen (grains/m³)",
           [(n.capitalize(), pollen(n)) for n in ("alder", "birch", "grass", "mugwort", "ragweed")], "none",
-          {"x": 12, "y": 31, "w": 12, "h": 9}, D_POLLEN, 0, T_POLLEN, no_value="No pollen in this time range"),
-    graph("Outdoor wind and UV", [("Wind", "outdoor", "wind_kmh"), ("UV max", "outdoor", "uv")],
-          "velocitykmh", {"x": 0, "y": 40, "w": 24, "h": 8}, D_WIND_UV,
+          {"x": 12, "y": 35, "w": 12, "h": 9}, D_POLLEN, 0, T_POLLEN, no_value="No pollen in this time range"),
+    graph("Outdoor wind and UV", [("Wind", outside("outdoor", "wind_kmh", empty=True)),
+                                  ("UV max", outside("outdoor", "uv", empty=True))],
+          "velocitykmh", {"x": 0, "y": 44, "w": 24, "h": 8}, D_WIND_UV,
           props={1: right_axis("none", "UV index", lineInterpolation="stepAfter")}),
 
     # Debugging only: collapsed so it doesn't take space day to day.
-    row("Device", 48, collapsed=True, children=[
-        stat("Uptime", flux("device", "uptime_s"), "dtdurations", {"x": 0, "y": 49, "w": 4, "h": 7}, D_UPTIME,
-             2, level=False),
-        graph("Device", [("WiFi", "device", "rssi"), ("Free heap", "device", "heap_free_kb")], "dBm",
-              {"x": 4, "y": 49, "w": 20, "h": 7}, D_DEVICE,
-              props={1: right_axis("kbytes", "Free heap")}),
+    row("Devices", 52, collapsed=True, children=[
+        stat(f"Uptime {n}", flux("device", "uptime_s", device=d), "dtdurations",
+             {"x": i * 4, "y": 53, "w": 4, "h": 7}, D_UPTIME, 2, level=False)
+        for i, (d, n) in enumerate(DEVICES.items())
+    ] + [
+        graph("WiFi", per_device("device", "rssi"), "dBm", {"x": 8, "y": 53, "w": 8, "h": 7}, D_WIFI),
+        graph("Free heap", per_device("device", "heap_free_kb"), "kbytes", {"x": 16, "y": 53, "w": 8, "h": 7},
+              D_HEAP),
     ]),
 ]
 
+ROOM_VAR = {
+    "type": "custom", "name": "room", "label": "Room", "multi": True, "includeAll": True,
+    "query": ", ".join(f"{n} : {k}" for k, n in ROOMS.items()),
+    "current": {"selected": True, "text": ["All"], "value": ["$__all"]},
+    "options": [{"selected": True, "text": "All", "value": "$__all"}]
+    + [{"selected": False, "text": n, "value": k} for k, n in ROOMS.items()],
+}
+
 dashboard = {
-    "uid": "desk", "title": "Desk display", "tags": ["esp32"], "timezone": "Europe/Berlin",
+    # uid kept from when this was the desk display's alone: old links still work.
+    "uid": "desk", "title": "Home", "tags": ["esp32"], "timezone": "Europe/Berlin",
     "schemaVersion": 39, "refresh": "1m", "time": {"from": "now-24h", "to": "now"},
-    "editable": False, "panels": panels,
+    "editable": False, "panels": panels, "templating": {"list": [ROOM_VAR]},
     "annotations": {"list": [{"name": "Restarts", "datasource": DS, "enable": True,
                               "iconColor": "rgba(255, 152, 48, 0.7)",
                               "target": {"refId": "Anno", "query": RESTARTS}}]},
     "description": "Hover the (i) next to a panel title for what its numbers mean.",
 }
 
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboards", "desk.json")
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboards", "home.json")
 with open(out, "w") as f:
     json.dump(dashboard, f, indent=2, ensure_ascii=False)
     f.write("\n")

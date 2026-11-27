@@ -1,5 +1,5 @@
-# Dashboard for the desk display: the ESP32 writes its readings to InfluxDB
-# every minute, Grafana shows them. Run on an always-on machine on the same
+# Home dashboard: the ESP32 devices (desk display, flip clock) write their
+# readings to InfluxDB every minute, Grafana shows them. Run on an always-on machine on the same
 # WiFi/LAN as the display (the ESP32 can't reach Tailscale). See README.md.
 services:
   influxdb:
@@ -7,7 +7,7 @@ services:
     restart: unless-stopped
     ports:
       # Host ports are deliberately not the defaults; the firmware has the
-      # InfluxDB one in main/metrics.c (METRICS_PORT).
+      # InfluxDB one in each device's main/metrics.c (METRICS_PORT).
       - "34898:8086" # the ESP32 writes here
     environment:
       # First start only: creates the org, bucket and the token the ESP32 and
@@ -32,7 +32,7 @@ services:
       # Home LAN only: open the dashboard without logging in (read-only).
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/desk.json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/home.json
       GF_SECURITY_ADMIN_PASSWORD: ${INFLUX_ADMIN_PASSWORD:?set in .env}
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
@@ -41,7 +41,13 @@ services:
     depends_on:
       - influxdb
 
+# Names fixed to what Compose called them when this lived in the
+# esp32-desk-display repo's server/ folder (project "server"): without them,
+# a clone in a differently named folder would start on new, empty volumes.
 volumes:
   influxdb-data:
+    name: server_influxdb-data
   influxdb-config:
+    name: server_influxdb-config
   grafana-data:
+    name: server_grafana-data

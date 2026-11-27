@@ -5,13 +5,13 @@ person or a Claude Code session there). Background on what it is:
 `README.md` next to this file.
 
 **Goal:** InfluxDB + Grafana running in Docker on a machine that is on the
-**same WiFi/LAN as the desk display** (an ESP32), reachable on ports 34898
+**same WiFi/LAN as the ESP32 devices** (desk display, flip clock), reachable on ports 34898
 (InfluxDB, the display writes there) and 34897 (the dashboard). The ports
 are deliberately not the defaults (8086/3000). At the end, hand back
 two values: the machine's **LAN IP** and the **InfluxDB token**.
 
-Nothing here touches the ESP32 firmware; that side is done from the
-desk-display repo on the dev machine once the two values are known.
+Nothing here touches the ESP32 firmware; that side is done from each
+device's repo on the dev machine once the two values are known.
 
 ## 1. Check prerequisites
 
@@ -30,16 +30,15 @@ ip -4 -o addr show | awk '{print $2, $4}'    # find the LAN address
 
 ## 2. Get the files
 
-Only the `server/` folder is needed. The repo is public:
+The repo is public:
 
 ```sh
-git clone --depth 1 https://github.com/Grigoriym/esp32-desk-display.git ~/esp32-desk-display
-cd ~/esp32-desk-display/server
+git clone https://github.com/Grigoriym/esp32-home-dashboard.git ~/esp32-home-dashboard
+cd ~/esp32-home-dashboard
 ```
 
-(If the user prefers another location or already keeps compose stacks in a
-certain folder, put it there instead: the folder only needs `server/`'s
-contents.)
+(If the user prefers another location, put it there instead: the volume
+names are fixed in `docker-compose.yml`, so the folder name doesn't matter.)
 
 ## 3. Create `.env`
 
@@ -91,7 +90,7 @@ curl -s -o /dev/null -w "delete %{http_code}\n" -X POST \
 
 Then check it's reachable **from the LAN**, not just locally: from another
 device on the home network (or ask the user to open it on their phone),
-`http://<LAN IP>:34897` should show the "Desk display" dashboard without a
+`http://<LAN IP>:34897` should show the "Home" dashboard without a
 login. If it only works locally, a firewall is blocking it:
 
 ```sh
@@ -105,7 +104,7 @@ dashboard has anonymous read access and the write API is plain HTTP.)
 
 ## 6. Hand back
 
-Tell the user, for the desk-display session on the dev machine:
+Tell the user, for the device sessions on the dev machine:
 
 - `METRICS_HOST` = the LAN IP from step 1
 - `METRICS_TOKEN` = `INFLUX_TOKEN` from `.env`
@@ -119,10 +118,29 @@ Recommend a **fixed IP** for this machine (a DHCP reservation in the
 router): the IP is compiled into the firmware, so if it changes the
 display silently stops uploading.
 
+## Moving from the old `server/` folder
+
+Until 2026-11-27 this lived in the esp32-desk-display repo's `server/`
+folder, started from `~/esp32-desk-display/server`. To switch a running
+install over without losing data:
+
+```sh
+docker volume ls | grep server_     # server_influxdb-data, server_influxdb-config, server_grafana-data
+cd ~/esp32-desk-display/server && docker compose down   # no -v: keeps the data
+git clone https://github.com/Grigoriym/esp32-home-dashboard.git ~/esp32-home-dashboard
+cp ~/esp32-desk-display/server/.env ~/esp32-home-dashboard/.env
+cd ~/esp32-home-dashboard && docker compose up -d
+```
+
+If `docker volume ls` shows other names (the old folder wasn't called
+`server`), change the three `name:` lines in `docker-compose.yml` to those
+before `up`. Check: the dashboard shows the old graphs, and
+`~/esp32-desk-display` can be deleted.
+
 ## Maintenance
 
 - **Take repo updates** (new dashboard panels etc.): `git pull` in the
-  clone. `grafana/dashboards/desk.json` is committed, so Grafana just
+  clone. `grafana/dashboards/home.json` is committed, so Grafana just
   reloads it within ~10 s: no regenerating, no restart. Only if the pull
   changed `docker-compose.yml`: `docker compose up -d`. Check: the
   dashboard at `http://<LAN IP>:34897` shows the new panels.
@@ -133,6 +151,6 @@ display silently stops uploading.
 - Logs: `docker compose logs -f grafana` / `influxdb`.
 - Dashboard changes: edit `grafana/make_dashboard.py` and run it
   (`python3 grafana/make_dashboard.py`, regenerates
-  `grafana/dashboards/desk.json`, Grafana reloads it within ~10 s); edits
+  `grafana/dashboards/home.json`, Grafana reloads it within ~10 s); edits
   made in the Grafana UI are not saved for this dashboard.
 - Stop: `docker compose down` (keeps data); `down -v` wipes it.
