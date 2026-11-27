@@ -24,12 +24,15 @@ OUTSIDE_DEVICE = "desk"
 def flux(meas, field, agg="mean", empty=False, device=None):
     """empty=True: windows with no data come back as nulls, so a graph can
     break its line while the device was off (see spanNulls in graph()).
-    device: only that board's readings."""
+    device: only that board's readings, as one series (its points from before
+    the room tag and after are separate series otherwise: two lines)."""
     q = ('from(bucket: "desk")\n'
          "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
          f'  |> filter(fn: (r) => r._measurement == "{meas}" and r._field == "{field}")\n')
     if device:
-        q += f'  |> filter(fn: (r) => r.device == "{device}")\n'
+        q += (f'  |> filter(fn: (r) => r.device == "{device}")\n'
+              '  |> group(columns: ["_measurement", "_field"])\n'
+              '  |> sort(columns: ["_time"])\n')
     return q + f"  |> aggregateWindow(every: v.windowPeriod, fn: {agg}, createEmpty: {str(empty).lower()})"
 
 
@@ -96,6 +99,8 @@ PRESSURE_3H_PRELUDE = (
     "  |> range(start: -3h)\n"
     '  |> filter(fn: (r) => r._measurement == "indoor" and r._field == "pressure_hpa")\n'
     f'  |> filter(fn: (r) => r.device == "{OUTSIDE_DEVICE}")\n'
+    '  |> group(columns: ["_measurement", "_field"])\n'
+    '  |> sort(columns: ["_time"])\n'
 )
 PRESSURE_3H = 'union(tables: [raw |> first(), raw |> last()])\n  |> sort(columns: ["_time"])\n  |> difference()'
 
@@ -111,6 +116,7 @@ WEATHER_LEVEL = (
     "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
     '  |> filter(fn: (r) => r._measurement == "outdoor" and r._field == "weather_code")\n'
     f'  |> filter(fn: (r) => r.device == "{OUTSIDE_DEVICE}")\n'
+    '  |> group(columns: ["_measurement", "_field"])\n'
     "  |> last()\n"
     '  |> findColumn(fn: (key) => true, column: "_value")\n'
     'level = if length(arr: code) == 0 then "" else dict.get(dict: ['
@@ -126,6 +132,7 @@ def last_seen(device):
         'from(bucket: "desk")\n'
         "  |> range(start: -30d)\n"
         f'  |> filter(fn: (r) => r._measurement == "device" and r._field == "uptime_s" and r.device == "{device}")\n'
+        '  |> group()\n'
         "  |> last()\n"
         "  |> map(fn: (r) => ({_time: r._time, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\n"
         f'  |> map(fn: (r) => ({{r with level: if r._value < {ONLINE_S}.0 then "{name}" else "{name} off for"}}))\n'

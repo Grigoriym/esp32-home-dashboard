@@ -35,7 +35,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "import \"dict\"\ndata = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"temp_c\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\ncode = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"weather_code\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> last()\n  |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: code) == 0 then \"\" else dict.get(dict: [0: \"Clear\", 1: \"Mostly clear\", 2: \"Partly cloudy\", 3: \"Overcast\", 45: \"Fog\", 48: \"Fog\", 51: \"Drizzle\", 53: \"Drizzle\", 55: \"Drizzle\", 56: \"Freezing drizzle\", 57: \"Freezing drizzle\", 61: \"Light rain\", 63: \"Rain\", 65: \"Heavy rain\", 66: \"Freezing rain\", 67: \"Freezing rain\", 71: \"Light snow\", 73: \"Snow\", 75: \"Heavy snow\", 77: \"Snow grains\", 80: \"Showers\", 81: \"Showers\", 82: \"Heavy showers\", 85: \"Snow showers\", 86: \"Snow showers\", 95: \"Thunderstorm\", 96: \"Thunderstorm, hail\", 99: \"Thunderstorm, hail\"], key: int(v: code[0]), default: \"\")\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+          "query": "import \"dict\"\ndata = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"temp_c\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\ncode = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"weather_code\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> last()\n  |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: code) == 0 then \"\" else dict.get(dict: [0: \"Clear\", 1: \"Mostly clear\", 2: \"Partly cloudy\", 3: \"Overcast\", 45: \"Fog\", 48: \"Fog\", 51: \"Drizzle\", 53: \"Drizzle\", 55: \"Drizzle\", 56: \"Freezing drizzle\", 57: \"Freezing drizzle\", 61: \"Light rain\", 63: \"Rain\", 65: \"Heavy rain\", 66: \"Freezing rain\", 67: \"Freezing rain\", 71: \"Light snow\", 73: \"Snow\", 75: \"Heavy snow\", 77: \"Snow grains\", 80: \"Showers\", 81: \"Showers\", 82: \"Heavy showers\", 85: \"Snow showers\", 86: \"Snow showers\", 95: \"Thunderstorm\", 96: \"Thunderstorm, hail\", 99: \"Thunderstorm, hail\"], key: int(v: code[0]), default: \"\")\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
         }
       ],
       "fieldConfig": {
@@ -81,7 +81,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"aqi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 20.0 then \"Good\" else if x[0] < 40.0 then \"Fair\" else if x[0] < 60.0 then \"Moderate\" else if x[0] < 80.0 then \"Poor\" else if x[0] < 100.0 then \"Very poor\" else \"Extremely poor\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"aqi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 20.0 then \"Good\" else if x[0] < 40.0 then \"Fair\" else if x[0] < 60.0 then \"Moderate\" else if x[0] < 80.0 then \"Poor\" else if x[0] < 100.0 then \"Very poor\" else \"Extremely poor\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
         }
       ],
       "fieldConfig": {
@@ -155,7 +155,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"pressure_hpa\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 996.0 then \"Low\" else if x[0] < 1021.0 then \"Normal\" else \"High\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"pressure_hpa\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < 996.0 then \"Low\" else if x[0] < 1021.0 then \"Normal\" else \"High\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
         }
       ],
       "fieldConfig": {
@@ -201,7 +201,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "raw = from(bucket: \"desk\")\n  |> range(start: -3h)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"pressure_hpa\")\n  |> filter(fn: (r) => r.device == \"desk\")\ndata = union(tables: [raw |> first(), raw |> last()])\n  |> sort(columns: [\"_time\"])\n  |> difference()\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < -6.0 then \"Falling fast\" else if x[0] < -3.0 then \"Falling\" else if x[0] < -1.0 then \"Falling a bit\" else if x[0] < 1.0 then \"Steady\" else if x[0] < 3.0 then \"Rising a bit\" else \"Rising\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+          "query": "raw = from(bucket: \"desk\")\n  |> range(start: -3h)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"pressure_hpa\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\ndata = union(tables: [raw |> first(), raw |> last()])\n  |> sort(columns: [\"_time\"])\n  |> difference()\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < -6.0 then \"Falling fast\" else if x[0] < -3.0 then \"Falling\" else if x[0] < -1.0 then \"Falling a bit\" else if x[0] < 1.0 then \"Steady\" else if x[0] < 3.0 then \"Rising a bit\" else \"Rising\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
         }
       ],
       "fieldConfig": {
@@ -279,7 +279,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "from(bucket: \"desk\")\n  |> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\" and r.device == \"desk\")\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\n  |> map(fn: (r) => ({r with level: if r._value < 180.0 then \"Desk display\" else \"Desk display off for\"}))\n  |> group(columns: [\"level\"])"
+          "query": "from(bucket: \"desk\")\n  |> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\" and r.device == \"desk\")\n  |> group()\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\n  |> map(fn: (r) => ({r with level: if r._value < 180.0 then \"Desk display\" else \"Desk display off for\"}))\n  |> group(columns: [\"level\"])"
         }
       ],
       "fieldConfig": {
@@ -354,7 +354,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "from(bucket: \"desk\")\n  |> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\" and r.device == \"clock\")\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\n  |> map(fn: (r) => ({r with level: if r._value < 180.0 then \"Flip clock\" else \"Flip clock off for\"}))\n  |> group(columns: [\"level\"])"
+          "query": "from(bucket: \"desk\")\n  |> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\" and r.device == \"clock\")\n  |> group()\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\n  |> map(fn: (r) => ({r with level: if r._value < 180.0 then \"Flip clock\" else \"Flip clock off for\"}))\n  |> group(columns: [\"level\"])"
         }
       ],
       "fieldConfig": {
@@ -429,7 +429,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < -80.0 then \"Poor\" else if x[0] < -67.0 then \"Weak\" else if x[0] < -50.0 then \"Good\" else \"Excellent\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < -80.0 then \"Poor\" else if x[0] < -67.0 then \"Weak\" else if x[0] < -50.0 then \"Good\" else \"Excellent\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
         }
       ],
       "fieldConfig": {
@@ -495,7 +495,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < -80.0 then \"Poor\" else if x[0] < -67.0 then \"Weak\" else if x[0] < -50.0 then \"Good\" else \"Excellent\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\nx = data |> last() |> findColumn(fn: (key) => true, column: \"_value\")\nlevel = if length(arr: x) == 0 then \"\" else if x[0] < -80.0 then \"Poor\" else if x[0] < -67.0 then \"Weak\" else if x[0] < -50.0 then \"Good\" else \"Excellent\"\ndata |> set(key: \"level\", value: level)\n  |> group(columns: [\"_start\", \"_stop\", \"_measurement\", \"_field\", \"level\"])"
         }
       ],
       "fieldConfig": {
@@ -891,7 +891,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"temp_c\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"temp_c\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
         }
       ],
       "fieldConfig": {
@@ -1083,7 +1083,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"pressure_hpa\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"indoor\" and r._field == \"pressure_hpa\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
         }
       ],
       "fieldConfig": {
@@ -1151,7 +1151,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"aqi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"aqi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
         }
       ],
       "fieldConfig": {
@@ -1250,7 +1250,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"alder\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"alder\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
         },
         {
           "refId": "B",
@@ -1258,7 +1258,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"birch\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"birch\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
         },
         {
           "refId": "C",
@@ -1266,7 +1266,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"grass\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"grass\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
         },
         {
           "refId": "D",
@@ -1274,7 +1274,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"mugwort\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"mugwort\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
         },
         {
           "refId": "E",
@@ -1282,7 +1282,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"ragweed\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
+          "query": "data = from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"air\" and r._field == \"ragweed\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\npeak = data |> max() |> findColumn(fn: (key) => true, column: \"_value\")\ndata |> filter(fn: (r) => length(arr: peak) > 0 and peak[0] > 0.0)"
         }
       ],
       "fieldConfig": {
@@ -1422,7 +1422,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"wind_kmh\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"wind_kmh\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
         },
         {
           "refId": "B",
@@ -1430,7 +1430,7 @@
             "type": "influxdb",
             "uid": "influxdb"
           },
-          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"uv\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+          "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"outdoor\" and r._field == \"uv\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
         }
       ],
       "fieldConfig": {
@@ -1538,7 +1538,7 @@
                 "type": "influxdb",
                 "uid": "influxdb"
               },
-              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
             }
           ],
           "fieldConfig": {
@@ -1584,7 +1584,7 @@
                 "type": "influxdb",
                 "uid": "influxdb"
               },
-              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"uptime_s\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
             }
           ],
           "fieldConfig": {
@@ -1630,7 +1630,7 @@
                 "type": "influxdb",
                 "uid": "influxdb"
               },
-              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
             },
             {
               "refId": "B",
@@ -1638,7 +1638,7 @@
                 "type": "influxdb",
                 "uid": "influxdb"
               },
-              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"rssi\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
             }
           ],
           "fieldConfig": {
@@ -1718,7 +1718,7 @@
                 "type": "influxdb",
                 "uid": "influxdb"
               },
-              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"heap_free_kb\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"heap_free_kb\")\n  |> filter(fn: (r) => r.device == \"desk\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
             },
             {
               "refId": "B",
@@ -1726,7 +1726,7 @@
                 "type": "influxdb",
                 "uid": "influxdb"
               },
-              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"heap_free_kb\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
+              "query": "from(bucket: \"desk\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"device\" and r._field == \"heap_free_kb\")\n  |> filter(fn: (r) => r.device == \"clock\")\n  |> group(columns: [\"_measurement\", \"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: true)"
             }
           ],
           "fieldConfig": {
