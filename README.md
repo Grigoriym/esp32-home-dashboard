@@ -45,7 +45,8 @@ The dashboard: whole-home tiles at the top (outdoor, AQI, pressure, which
 devices are online, their WiFi), then Rooms: the rooms picked in the Room
 menu at the top side by side (one value per room on each tile, one line per
 room on each graph, outdoor temperature once), then Outside, then Devices (collapsed:
-uptime, WiFi, free heap per device). Restarts are markers on every graph.
+uptime, WiFi, free heap per device). Restarts are markers on every graph,
+in the colour of the device's room (same as its lines on the room graphs).
 
 ## Data
 

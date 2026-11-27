@@ -13,6 +13,8 @@ ONLINE_S = 180
 DEVICES = {"desk": "Desk display", "clock": "Flip clock"}
 # Tag room= (set per install, METRICS_ROOM) -> name on the dashboard.
 ROOMS = {"bedroom": "Bedroom", "office": "Office"}
+# Each room's colour: its lines on the graphs and its restart markers.
+ROOM_COLORS = {"bedroom": "#5794F2", "office": "#B877D9"}
 # Readings from before the room tag (desk display, until 2026-11-27) have no
 # room: they were taken in the office. InfluxDB can't re-tag stored points,
 # so the room filter maps them there.
@@ -40,22 +42,29 @@ def outside(meas, field, **kw):
     return flux(meas, field, device=OUTSIDE_DEVICE, **kw)
 
 
-def rooms(meas, field, agg="mean", empty=False):
+def rooms(meas, field, agg="mean", empty=False, only=None):
     """One series per room picked in the Room menu (the $room variable),
-    whichever board sent it, labelled room=<its name on the dashboard>."""
+    whichever board sent it, labelled room=<its name on the dashboard>.
+    only: just that room (nothing when it isn't picked)."""
     names = "".join(f'if r.room == "{k}" then "{n}" else ' for k, n in ROOMS.items())
     return ('from(bucket: "desk")\n'
             "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
             f'  |> filter(fn: (r) => r._measurement == "{meas}" and r._field == "{field}")\n'
             f"  |> map(fn: (r) => ({{r with room: {ROOM_OF}}}))\n"
             "  |> filter(fn: (r) => contains(value: r.room, set: ${room:json}))\n"
-            f"  |> map(fn: (r) => ({{r with room: {names}r.room}}))\n"
+            + (f'  |> filter(fn: (r) => r.room == "{only}")\n' if only else "")
+            + f"  |> map(fn: (r) => ({{r with room: {names}r.room}}))\n"
             '  |> group(columns: ["_measurement", "_field", "room"])\n'
             '  |> sort(columns: ["_time"])\n'
             f"  |> aggregateWindow(every: v.windowPeriod, fn: {agg}, createEmpty: {str(empty).lower()})")
 
 
-ROOM_NAME = "${__field.labels.room}"
+def room_lines(meas, field):
+    """Graph series, one per room in its colour: (series, props) for graph()."""
+    series = [(n, rooms(meas, field, empty=True, only=k)) for k, n in ROOMS.items()]
+    props = {i: [{"id": "color", "value": {"mode": "fixed", "fixedColor": ROOM_COLORS[k]}}]
+             for i, k in enumerate(ROOMS)}
+    return series, props
 
 
 def level_of(w, v):
@@ -140,20 +149,24 @@ def last_seen(device):
     )
 
 
-# Boot moments: where a device's uptime drops, minus the new uptime.
-RESTARTS = (
-    'from(bucket: "desk")\n'
-    "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
-    '  |> filter(fn: (r) => r._measurement == "device" and r._field == "uptime_s")\n'
-    '  |> group(columns: ["device"])\n'
-    '  |> sort(columns: ["_time"])\n'
-    '  |> duplicate(column: "_value", as: "up")\n'
-    "  |> difference()\n"
-    "  |> filter(fn: (r) => r._value < 0.0)\n"
-    "  |> map(fn: (r) => ({_time: time(v: int(v: r._time) - int(v: r.up) * 1000000000), text: "
-    + "".join(f'if r.device == "{d}" then "{n} restarted" else ' for d, n in DEVICES.items())
-    + '"Restarted"}))'
-)
+def restarts(room):
+    """Boot moments of the devices in a room (shown if it's picked in the Room
+    menu): where a device's uptime drops, minus the new uptime. The room is
+    the one the device reported right after the boot."""
+    return (
+        'from(bucket: "desk")\n'
+        "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
+        '  |> filter(fn: (r) => r._measurement == "device" and r._field == "uptime_s")\n'
+        f"  |> map(fn: (r) => ({{r with room: {ROOM_OF}}}))\n"
+        '  |> group(columns: ["device"])\n'
+        '  |> sort(columns: ["_time"])\n'
+        '  |> duplicate(column: "_value", as: "up")\n'
+        "  |> difference()\n"
+        f'  |> filter(fn: (r) => r._value < 0.0 and r.room == "{room}" and contains(value: r.room, set: ${{room:json}}))\n'
+        "  |> map(fn: (r) => ({_time: time(v: int(v: r._time) - int(v: r.up) * 1000000000), text: "
+        + "".join(f'if r.device == "{d}" then "{n} restarted" else ' for d, n in DEVICES.items())
+        + '"Restarted"}))'
+    )
 
 
 def pollen(field):
@@ -323,6 +336,11 @@ def per_device(meas, field):
     return [(n, flux(meas, field, device=d, empty=True)) for d, n in DEVICES.items()]
 
 
+CO2_LINES, CO2_PROPS = room_lines("co2", "ppm")
+TEMP_LINES, TEMP_PROPS = room_lines("indoor", "temp_c")
+HUMIDITY_LINES, HUMIDITY_PROPS = room_lines("indoor", "humidity")
+OUTDOOR_COLOR = "#73BF69"
+
 panels = [
     # Whole home: outside, pressure, and which devices are up.
     stat("Outdoor", labelled(outside("outdoor", "temp_c"), WEATHER_LEVEL, 'import "dict"\n'), "celsius",
@@ -349,13 +367,13 @@ panels = [
     stat("Humidity", room_tile("indoor", "humidity", W_HUMIDITY), "percent",
          {"x": 8, "y": 5, "w": 8, "h": 5}, D_HUMIDITY, 0, T_HUMIDITY),
     stat("CO2", room_tile("co2", "ppm", W_CO2), "ppm", {"x": 16, "y": 5, "w": 8, "h": 5}, D_CO2, 0, T_CO2),
-    graph("CO2", [(ROOM_NAME, rooms("co2", "ppm", empty=True))], "ppm", {"x": 0, "y": 10, "w": 24, "h": 8},
-          D_CO2, 0, T_CO2),
-    graph("Temperature", [(ROOM_NAME, rooms("indoor", "temp_c", empty=True)),
-                          ("Outdoor", outside("outdoor", "temp_c", empty=True))],
-          "celsius", {"x": 0, "y": 18, "w": 12, "h": 9}, D_INDOOR_T + " " + D_OUTDOOR, 1),
-    graph("Humidity", [(ROOM_NAME, rooms("indoor", "humidity", empty=True))], "percent",
-          {"x": 12, "y": 18, "w": 12, "h": 9}, D_HUMIDITY, 0, T_HUMIDITY),
+    graph("CO2", CO2_LINES, "ppm", {"x": 0, "y": 10, "w": 24, "h": 8}, D_CO2, 0, T_CO2, props=CO2_PROPS),
+    graph("Temperature", TEMP_LINES + [("Outdoor", outside("outdoor", "temp_c", empty=True))],
+          "celsius", {"x": 0, "y": 18, "w": 12, "h": 9}, D_INDOOR_T + " " + D_OUTDOOR, 1,
+          props={**TEMP_PROPS, len(TEMP_LINES): [{"id": "color", "value": {"mode": "fixed",
+                                                                          "fixedColor": OUTDOOR_COLOR}}]}),
+    graph("Humidity", HUMIDITY_LINES, "percent", {"x": 12, "y": 18, "w": 12, "h": 9}, D_HUMIDITY, 0,
+          T_HUMIDITY, props=HUMIDITY_PROPS),
 
     row("Outside", 27),
     graph("Pressure", [("Pressure", outside("indoor", "pressure_hpa", empty=True))], "pressurehpa",
@@ -395,9 +413,11 @@ dashboard = {
     "uid": "desk", "title": "Home", "tags": ["esp32"], "timezone": "Europe/Berlin",
     "schemaVersion": 39, "refresh": "1m", "time": {"from": "now-24h", "to": "now"},
     "editable": False, "panels": panels, "templating": {"list": [ROOM_VAR]},
-    "annotations": {"list": [{"name": "Restarts", "datasource": DS, "enable": True,
-                              "iconColor": "rgba(255, 152, 48, 0.7)",
-                              "target": {"refId": "Anno", "query": RESTARTS}}]},
+    # One marker set per room, in the room's colour.
+    "annotations": {"list": [{"name": f"Restarts {n}", "datasource": DS, "enable": True,
+                              "iconColor": ROOM_COLORS[k],
+                              "target": {"refId": "Anno", "query": restarts(k)}}
+                             for k, n in ROOMS.items()]},
     "description": "Hover the (i) next to a panel title for what its numbers mean.",
 }
 
