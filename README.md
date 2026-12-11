@@ -86,11 +86,11 @@ over HTTPS and serves the devices exactly what they draw over plain HTTP,
 so the ESP32s need no TLS (each HTTPS call cost them ~30-40 KB of heap).
 Python, standard library only; tests: `python3 -m unittest discover -s feed`.
 
-- `GET http://<this machine>:34896/weather` ->
-  `{"temp_c":2,"icon":"snow","rain":"SNOW TILL 15:00","age_s":40}`
-  (icon: sun / cloud / rain / snow / storm; rain: the screen's rain line).
-  Open-Meteo's forecast for the times, the nearest DWD station (Bright Sky)
-  for whether what falls now is snow. Cached 10 min; 503 when it has had
-  no good data for an hour.
+- `GET http://<this machine>:34896/clock` -> weather, air and warnings in
+  one small JSON, ready to draw (format: the top of `feed/feed.py`):
+  `{"weather":{"temp_c":2,"icon":"snow","rain":"SNOW TILL 15:00",...},"air":{"aqi":22,"aqi_label":"FAIR","pollen":"",...},"alerts":{"count":0,...}}`.
+  Weather: Open-Meteo's forecast for the times, the nearest DWD station
+  (Bright Sky) for whether what falls now is snow. Each block is refreshed
+  every 10 min in the background and is `null` after an hour without good data.
 - `GET /health` -> `ok`.
 - Location: `FEED_LAT` / `FEED_LON` in `docker-compose.yml`.

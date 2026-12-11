@@ -71,48 +71,83 @@ class WeatherView(unittest.TestCase):
             feed.weather_view(f, None)
 
 
-class CacheTest(unittest.TestCase):
+class AirAndAlerts(unittest.TestCase):
+    def test_real_air(self):
+        self.assertEqual(feed.air_view(fixture("air_ok.json")), {"aqi": 23, "aqi_label": "FAIR", "pollen": ""})
+
+    def test_strongest_pollen(self):
+        air = {"current": {"european_aqi": 71.4, "birch_pollen": 60.2, "grass_pollen": 12, "alder_pollen": None}}
+        self.assertEqual(feed.air_view(air), {"aqi": 71, "aqi_label": "POOR", "pollen": "BIRCH HIGH"})
+
+    def test_aqi_bands(self):
+        self.assertEqual([feed.aqi_label(a) for a in (20, 21, 60, 100, 101)],
+                         ["GOOD", "FAIR", "MODERATE", "VERY POOR", "EXTREME"])
+
+    def test_no_alerts(self):
+        v = feed.alerts_view(fixture("alerts_none.json"), "2026-09-25T14:30")
+        self.assertEqual(v["count"], 0)
+
+    def test_alerts_as_the_firmware_had_them(self):
+        # Same expectations as the clock's old test_alerts_parse.c.
+        v = feed.alerts_view(fixture("alerts_warnings.json"), "2026-09-25T14:30")
+        self.assertEqual(v, {"count": 3, "started": True, "severity": 2, "event": "HEAVY RAIN", "onset": "14:00"})
+
+    def test_upcoming_only_shows_date_when_not_today(self):
+        alerts = {"alerts": [{"status": "actual", "severity": "severe", "event_en": "frost",
+                              "onset": "2026-09-27T06:00:00+02:00"}]}
+        v = feed.alerts_view(alerts, "2026-09-25T14:30")
+        self.assertEqual((v["started"], v["onset"], v["event"]), (False, "27/09", "FROST"))
+
+
+class SourceTest(unittest.TestCase):
     def setUp(self):
         self.t = 1000.0
         self.calls = []
         self.fail = set()
 
         def fetch(url):
-            kind = "station" if "brightsky" in url else "forecast"
+            kind = ("station" if "current_weather?" in url else "alerts" if "alerts" in url
+                    else "air" if "air-quality" in url else "forecast")
             self.calls.append(kind)
             if kind in self.fail:
                 raise OSError(kind + " down")
-            return SNOW if kind == "station" else forecast([88, 10])
+            return {"station": SNOW, "alerts": {"alerts": []}, "forecast": forecast([88, 10]),
+                    "air": {"current": {"european_aqi": 30}}}[kind]
 
-        self.cache = feed.Cache(fetch=fetch, now=lambda: self.t)
+        self.src = feed.make_sources(fetch=fetch, now=lambda: self.t, now_local=lambda: "2026-12-11T11:30")
 
     def test_cached_between_refreshes(self):
-        self.assertEqual(self.cache.weather()["rain"], "SNOW TILL 12:00")
+        self.assertEqual(self.src["weather"].get()["rain"], "SNOW TILL 12:00")
         self.t += feed.REFRESH_S - 1
-        self.assertEqual(self.cache.weather()["age_s"], feed.REFRESH_S - 1)
+        self.assertEqual(self.src["weather"].get()["age_s"], feed.REFRESH_S - 1)
         self.assertEqual(self.calls, ["forecast", "station"])
 
     def test_station_down_still_serves(self):
         self.fail.add("station")
-        self.assertEqual(self.cache.weather()["rain"], "RAIN TILL 12:00")
+        self.assertEqual(self.src["weather"].get()["rain"], "RAIN TILL 12:00")
+
+    def test_one_source_down_leaves_the_others(self):
+        self.fail.add("air")
+        self.assertIsNone(self.src["air"].get())
+        self.assertEqual(self.src["alerts"].get()["count"], 0)
 
     def test_failed_refresh_serves_old_then_gives_up(self):
-        self.cache.weather()
+        self.src["weather"].get()
         self.fail.add("forecast")
         self.t += feed.REFRESH_S
-        self.assertIsNotNone(self.cache.weather())
+        self.assertIsNotNone(self.src["weather"].get())
         self.t += feed.MAX_AGE_S
-        self.assertIsNone(self.cache.weather())
+        self.assertIsNone(self.src["weather"].get())
 
     def test_nothing_yet_retries_after_30_s(self):
         self.fail.add("forecast")
-        self.assertIsNone(self.cache.weather())
+        self.assertIsNone(self.src["weather"].get())
         self.t += 10
-        self.cache.weather()
+        self.src["weather"].get()
         self.assertEqual(self.calls, ["forecast"])
         self.fail.clear()
         self.t += 30
-        self.assertIsNotNone(self.cache.weather())
+        self.assertIsNotNone(self.src["weather"].get())
 
 
 if __name__ == "__main__":
