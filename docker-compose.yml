@@ -41,6 +41,17 @@ services:
     depends_on:
       - influxdb
 
+  feed:
+    # Fetches the outside APIs (weather, ...) over HTTPS and serves what the
+    # devices draw over plain HTTP, so they need no TLS (feed/feed.py).
+    build: ./feed
+    restart: unless-stopped
+    ports:
+      - "34896:8080" # the ESP32s read http://<this machine>:34896/weather
+    environment:
+      FEED_LAT: "52.52"
+      FEED_LON: "13.405"
+
 # Names fixed to what Compose called them when this lived in the
 # esp32-desk-display repo's server/ folder (project "server"): without them,
 # a clone in a differently named folder would start on new, empty volumes.

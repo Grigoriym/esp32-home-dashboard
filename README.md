@@ -78,3 +78,19 @@ server was down arrive later with their original time).
 
 InfluxDB's own UI (`http://<machine>:34898`, `admin` / password) has a data
 explorer for ad-hoc queries.
+
+## Feed (`feed/`)
+
+A small service next to InfluxDB and Grafana: it fetches the outside APIs
+over HTTPS and serves the devices exactly what they draw over plain HTTP,
+so the ESP32s need no TLS (each HTTPS call cost them ~30-40 KB of heap).
+Python, standard library only; tests: `python3 -m unittest discover -s feed`.
+
+- `GET http://<this machine>:34896/weather` ->
+  `{"temp_c":2,"icon":"snow","rain":"SNOW TILL 15:00","age_s":40}`
+  (icon: sun / cloud / rain / snow / storm; rain: the screen's rain line).
+  Open-Meteo's forecast for the times, the nearest DWD station (Bright Sky)
+  for whether what falls now is snow. Cached 10 min; 503 when it has had
+  no good data for an hour.
+- `GET /health` -> `ok`.
+- Location: `FEED_LAT` / `FEED_LON` in `docker-compose.yml`.
