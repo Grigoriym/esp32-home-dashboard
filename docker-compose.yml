@@ -47,7 +47,7 @@ services:
     build: ./feed
     restart: unless-stopped
     ports:
-      - "34896:8080" # the ESP32s read http://<this machine>:34896/weather
+      - "34896:8080" # the ESP32s read http://<this machine>:34896/clock
     environment:
       FEED_LAT: "52.52"
       FEED_LON: "13.405"
